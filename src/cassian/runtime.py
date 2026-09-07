@@ -63,11 +63,18 @@ def build_runtime(
         max_worker_launch_attempts=settings.max_worker_launch_attempts,
     )
 
+    poll_interval_seconds = settings.worker_poll_interval_seconds
+    if settings.queue_backend == "sqs":
+        poll_interval_seconds = max(
+            poll_interval_seconds,
+            settings.sqs_wait_time_seconds + 2,
+        )
+
     worker = LocalWorker(
         state=job_state,
         job_queue=job_queue,
         chunk_delay_seconds=settings.worker_chunk_delay_seconds,
-        poll_interval_seconds=settings.worker_poll_interval_seconds,
+        poll_interval_seconds=poll_interval_seconds,
     )
 
     return AppRuntime(
