@@ -167,7 +167,7 @@ set -a
 . /etc/cassian/worker.env
 set +a
 
-dnf install -y unzip curl
+dnf install -y unzip
 
 if ! command -v aws >/dev/null 2>&1; then
     dnf install -y awscli2
