@@ -13,7 +13,12 @@ from cassian.infra.queueing import InMemoryJobQueue
 @pytest.mark.asyncio
 async def test_health(tmp_path) -> None:
     app = create_app(
-        settings=Settings(embedded_worker_enabled=True),
+        settings=Settings(
+            queue_backend="memory",
+            checkpoint_backend="filesystem",
+            embedded_worker_enabled=True,
+            worker_execution_mode="local",
+        ),
         checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
         job_queue=InMemoryJobQueue(),
     )
@@ -34,6 +39,7 @@ async def test_runtime_endpoint(tmp_path) -> None:
             queue_backend="memory",
             checkpoint_backend="filesystem",
             embedded_worker_enabled=False,
+            worker_execution_mode="local",
         ),
         checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
         job_queue=InMemoryJobQueue(),
@@ -57,7 +63,12 @@ async def test_runtime_endpoint(tmp_path) -> None:
 @pytest.mark.asyncio
 async def test_job_flows_to_completion(tmp_path) -> None:
     app = create_app(
-        settings=Settings(embedded_worker_enabled=True),
+        settings=Settings(
+            queue_backend="memory",
+            checkpoint_backend="filesystem",
+            embedded_worker_enabled=True,
+            worker_execution_mode="local",
+        ),
         checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
         job_queue=InMemoryJobQueue(),
     )
