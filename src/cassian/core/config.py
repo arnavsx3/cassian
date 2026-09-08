@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     placement_relaunch_cost: float = Field(default=8.0, ge=0)
 
     ec2_worker_ami_id: str | None = None
+    ec2_worker_artifact_s3_uri: str | None = None
     ec2_worker_instance_type_override: str | None = None
     ec2_worker_instance_profile_name: str | None = None
     ec2_worker_subnet_id: str | None = None
