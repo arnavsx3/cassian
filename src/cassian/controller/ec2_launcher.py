@@ -152,7 +152,7 @@ class Ec2WorkerLauncher:
 
         return f"""#!/bin/bash
 set -euxo pipefail
-exec > >(tee /var/log/cassian-bootstrap.log | logger -t cassian-bootstrap) 2>&1
+exec > >(tee -a /var/log/cassian-bootstrap.log /dev/console | logger -t cassian-bootstrap) 2>&1
 
 trap 'shutdown -h now' EXIT
 
