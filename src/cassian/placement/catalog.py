@@ -60,6 +60,15 @@ SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
         on_demand_price_per_hour=0.198,
         interruption_probability_per_hour=0.014,
     ),
+    SpotPoolProfile(
+        instance_type="t3.micro",
+        region="us-east-1",
+        vcpus=2,
+        memory_gib=1.0,
+        spot_price_per_hour=0.0031,
+        on_demand_price_per_hour=0.0104,
+        interruption_probability_per_hour=0.003,
+    ),  # TEMP: free-tier-eligible, remove once account restriction is lifted
 )
 
 
