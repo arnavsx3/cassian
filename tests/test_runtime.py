@@ -19,6 +19,7 @@ def test_build_job_queue_requires_sqs_queue_url() -> None:
         queue_backend="sqs",
         checkpoint_backend="filesystem",
         embedded_worker_enabled=False,
+        sqs_queue_url=None,
     )
 
     try:
