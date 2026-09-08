@@ -173,6 +173,7 @@ if ! command -v aws >/dev/null 2>&1; then
     dnf install -y awscli2
 fi
 
+export HOME=/root
 curl -LsSf https://astral.sh/uv/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 
