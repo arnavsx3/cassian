@@ -52,6 +52,7 @@ class JobController:
 
             return self._launch_worker(job.job_id)
         except Exception:
+            logger.exception("Failed to submit job %s", job.job_id)
             self.state.mark_submission_failed(job.job_id)
             raise
 
