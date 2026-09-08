@@ -29,6 +29,12 @@ class Ec2WorkerLauncher:
     ) -> WorkerLaunchResult:
         if not self.settings.ec2_worker_ami_id:
             raise ValueError("EC2_WORKER_AMI_ID is required for EC2 worker launches")
+        if not self.settings.ec2_worker_artifact_s3_uri:
+            raise ValueError(
+                "EC2_WORKER_ARTIFACT_S3_URI is required for EC2 worker launches"
+            )
+        if not self.settings.ec2_worker_artifact_s3_uri.startswith("s3://"):
+            raise ValueError("EC2_WORKER_ARTIFACT_S3_URI must start with s3://")
         if not self.settings.ec2_worker_instance_profile_name:
             raise ValueError(
                 "EC2_WORKER_INSTANCE_PROFILE_NAME is required for EC2 worker launches"
@@ -120,13 +126,19 @@ class Ec2WorkerLauncher:
         market_type: WorkerMarketType,
         placement_strategy: PlacementStrategyName,
     ) -> str:
+        artifact_s3_uri = self.settings.ec2_worker_artifact_s3_uri
+        if artifact_s3_uri is None:
+            raise RuntimeError("Worker artifact URI is not configured")
+
         environment = {
             "CASSIAN_JOB_ID": job_id,
             "CASSIAN_WORKER_GENERATION": str(worker_generation),
             "CASSIAN_INSTANCE_TYPE": instance_type,
             "CASSIAN_MARKET_TYPE": market_type.value,
             "CASSIAN_PLACEMENT_STRATEGY": placement_strategy.value,
+            "CASSIAN_WORKER_ARTIFACT_S3_URI": artifact_s3_uri,
             "AWS_REGION": self.settings.aws_region or "",
+            "AWS_DEFAULT_REGION": self.settings.aws_region or "",
             "CHECKPOINT_BACKEND": self.settings.checkpoint_backend,
             "QUEUE_BACKEND": self.settings.queue_backend,
             "S3_CHECKPOINT_BUCKET": self.settings.s3_checkpoint_bucket or "",
@@ -140,18 +152,34 @@ class Ec2WorkerLauncher:
 
         return f"""#!/bin/bash
 set -euxo pipefail
+exec > >(tee /var/log/cassian-bootstrap.log | logger -t cassian-bootstrap) 2>&1
+
+trap 'shutdown -h now' EXIT
 
 install -d -m 0755 /etc/cassian
+install -d -m 0755 /opt/cassian
 
 cat > /etc/cassian/worker.env <<'EOF'
 {environment_lines}
 EOF
 
-cd /opt/cassian
 set -a
 . /etc/cassian/worker.env
 set +a
 
-trap 'shutdown -h now' EXIT
+dnf install -y unzip curl
+
+if ! command -v aws >/dev/null 2>&1; then
+    dnf install -y awscli2
+fi
+
+curl -LsSf https://astral.sh/uv/install.sh | sh
+export PATH="$HOME/.local/bin:$PATH"
+
+aws s3 cp "$CASSIAN_WORKER_ARTIFACT_S3_URI" /tmp/cassian.zip
+unzip -q /tmp/cassian.zip -d /opt/cassian
+
+cd /opt/cassian
+uv sync --frozen --no-dev
 uv run cassian-worker
 """
