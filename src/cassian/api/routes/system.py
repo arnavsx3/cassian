@@ -1,5 +1,8 @@
 from fastapi import APIRouter, Request
 
+from cassian.domain.models import FleetOverview
+from cassian.services.observability import build_fleet_overview
+
 router = APIRouter(prefix="/system", tags=["system"])
 
 
@@ -25,3 +28,9 @@ async def runtime_config(request: Request) -> dict[str, str | bool]:
         "worker_execution_mode": settings.worker_execution_mode,
         "aws_enabled": settings.aws_enabled,
     }
+
+
+@router.get("/overview", response_model=FleetOverview)
+async def fleet_overview(request: Request) -> FleetOverview:
+    controller = request.app.state.job_controller
+    return build_fleet_overview(controller.list_jobs())

@@ -1,0 +1,87 @@
+from datetime import UTC, datetime
+
+from cassian.domain.models import JobStatus, JobView
+from cassian.services.observability import build_fleet_overview
+
+
+def make_job(
+    *,
+    status: JobStatus,
+    total_records: int,
+    processed_records: int,
+    checkpoint_count: int = 0,
+    recovery_count: int = 0,
+    spot_interruption_count: int = 0,
+    worker_instance_id: str | None = None,
+    expected_cost: float | None = None,
+) -> JobView:
+    job = JobView.new(
+        total_records=total_records,
+        chunk_size=50_000,
+    )
+    job.status = status
+    job.processed_records = processed_records
+    job.checkpoint_count = checkpoint_count
+    job.recovery_count = recovery_count
+    job.spot_interruption_count = spot_interruption_count
+    job.worker_instance_id = worker_instance_id
+    job.placement_expected_total_cost = expected_cost
+    return job
+
+
+def test_build_fleet_overview_aggregates_job_health() -> None:
+    overview = build_fleet_overview(
+        [
+            make_job(
+                status=JobStatus.COMPLETED,
+                total_records=100,
+                processed_records=100,
+                checkpoint_count=2,
+                expected_cost=0.25,
+            ),
+            make_job(
+                status=JobStatus.RECOVERING,
+                total_records=200,
+                processed_records=80,
+                checkpoint_count=3,
+                recovery_count=1,
+                spot_interruption_count=1,
+                worker_instance_id="i-active-worker",
+                expected_cost=0.5,
+            ),
+            make_job(
+                status=JobStatus.FAILED,
+                total_records=100,
+                processed_records=20,
+                recovery_count=2,
+                spot_interruption_count=2,
+                worker_instance_id="i-terminated-worker",
+                expected_cost=0.1,
+            ),
+            make_job(
+                status=JobStatus.ABANDONED,
+                total_records=100,
+                processed_records=0,
+            ),
+        ],
+        now=datetime(2026, 9, 9, tzinfo=UTC),
+    )
+
+    assert overview.generated_at == datetime(2026, 9, 9, tzinfo=UTC)
+    assert overview.total_jobs == 4
+    assert overview.active_jobs == 1
+    assert overview.completed_jobs == 1
+    assert overview.failed_jobs == 1
+    assert overview.abandoned_jobs == 1
+    assert overview.jobs_by_status["COMPLETED"] == 1
+    assert overview.jobs_by_status["RECOVERING"] == 1
+    assert overview.jobs_by_status["FAILED"] == 1
+    assert overview.jobs_by_status["ABANDONED"] == 1
+    assert overview.total_records == 500
+    assert overview.processed_records == 200
+    assert overview.processed_records_percent == 40.0
+    assert overview.total_checkpoints == 5
+    assert overview.total_recoveries == 3
+    assert overview.total_spot_interruptions == 3
+    assert overview.active_worker_count == 1
+    assert overview.estimated_placement_cost == 0.85

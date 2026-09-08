@@ -34,6 +34,24 @@ class JobAbandon(BaseModel):
     )
 
 
+class FleetOverview(BaseModel):
+    generated_at: datetime
+    total_jobs: int
+    active_jobs: int
+    completed_jobs: int
+    failed_jobs: int
+    abandoned_jobs: int
+    jobs_by_status: dict[str, int]
+    total_records: int
+    processed_records: int
+    processed_records_percent: float
+    total_checkpoints: int
+    total_recoveries: int
+    total_spot_interruptions: int
+    active_worker_count: int
+    estimated_placement_cost: float
+
+
 class JobView(BaseModel):
     job_id: str
     status: JobStatus
