@@ -15,6 +15,7 @@ async def run_controller() -> None:
     stale_after = timedelta(seconds=runtime.settings.worker_heartbeat_timeout_seconds)
 
     while True:
+        await runtime.job_controller.reconcile_interrupted_workers()
         await runtime.job_controller.reconcile_stale_workers(stale_after=stale_after)
         await asyncio.sleep(runtime.settings.controller_reconcile_interval_seconds)
 

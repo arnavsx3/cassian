@@ -85,6 +85,25 @@ class AppState:
         job.status = JobStatus.QUEUED
         return self.job_repository.save(job)
 
+    def mark_spot_interruption(
+        self,
+        job_id: str,
+        *,
+        worker_generation: int,
+        action: str,
+        now: datetime | None = None,
+    ) -> JobView:
+        job = self._require_worker_generation(job_id, worker_generation)
+
+        if job.status == JobStatus.COMPLETED:
+            raise WorkerFencedError(f"Job {job_id} already completed")
+
+        job.status = JobStatus.INTERRUPTING
+        job.spot_interruption_count += 1
+        job.last_spot_interruption_at = now or datetime.now(UTC)
+        job.last_spot_interruption_action = action
+        return self.job_repository.save(job)
+
     def restore_incomplete_jobs(
         self,
         *,
@@ -94,6 +113,10 @@ class AppState:
 
         for job in self.job_repository.list():
             if job.status == JobStatus.COMPLETED:
+                continue
+
+            if job.status == JobStatus.INTERRUPTING:
+                self.job_repository.save(job)
                 continue
 
             should_enqueue = False
@@ -130,7 +153,6 @@ class AppState:
     ) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
         now = datetime.now(UTC)
-
         job.status = (
             JobStatus.RUNNING if job.processed_records == 0 else JobStatus.RECOVERING
         )
@@ -206,6 +228,13 @@ class AppState:
         job.worker_heartbeat_at = now or datetime.now(UTC)
         return self.job_repository.save(job)
 
+    def find_interrupted_jobs(self) -> list[JobView]:
+        return [
+            job
+            for job in self.job_repository.list()
+            if job.status == JobStatus.INTERRUPTING
+        ]
+
     def find_stale_worker_jobs(
         self,
         *,
@@ -225,7 +254,6 @@ class AppState:
                 continue
 
             last_signal = job.worker_heartbeat_at or job.worker_launch_requested_at
-
             if last_signal is not None and last_signal <= cutoff:
                 stale_jobs.append(job)
 

@@ -10,6 +10,7 @@ class JobStatus(str, Enum):
     SUBMISSION_FAILED = "SUBMISSION_FAILED"
     QUEUED = "QUEUED"
     RUNNING = "RUNNING"
+    INTERRUPTING = "INTERRUPTING"
     RECOVERING = "RECOVERING"
     COMPLETED = "COMPLETED"
 
@@ -46,6 +47,9 @@ class JobView(BaseModel):
     worker_heartbeat_at: datetime | None = None
     worker_launch_attempts: int = 0
     worker_generation: int = 0
+    spot_interruption_count: int = 0
+    last_spot_interruption_at: datetime | None = None
+    last_spot_interruption_action: str | None = None
     placement_strategy: str | None = None
     placement_source: str | None = None
     placement_instance_type: str | None = None

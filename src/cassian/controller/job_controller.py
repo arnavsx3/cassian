@@ -73,6 +73,50 @@ class JobController:
     def list_jobs(self) -> list[JobView]:
         return self.state.list_jobs()
 
+    async def reconcile_interrupted_workers(
+        self,
+        *,
+        now: datetime | None = None,
+    ) -> list[JobView]:
+        if self.enqueue_jobs or self.worker_dispatcher is None:
+            return []
+
+        current_time = now or datetime.now(UTC)
+        relaunched_jobs: list[JobView] = []
+
+        for interrupted_job in self.state.find_interrupted_jobs():
+            try:
+                if interrupted_job.worker_instance_id is not None:
+                    try:
+                        self.worker_dispatcher.terminate(
+                            instance_id=interrupted_job.worker_instance_id
+                        )
+                    except Exception:
+                        logger.warning(
+                            "Could not terminate interrupted worker %s",
+                            interrupted_job.worker_instance_id,
+                            exc_info=True,
+                        )
+
+                self.state.begin_recovery(
+                    interrupted_job.job_id,
+                    expected_generation=interrupted_job.worker_generation,
+                    now=current_time,
+                )
+                relaunched_jobs.append(self._launch_worker(interrupted_job.job_id))
+            except WorkerFencedError:
+                logger.info(
+                    "Skipping interruption recovery for job %s because it changed",
+                    interrupted_job.job_id,
+                )
+            except Exception:
+                logger.exception(
+                    "Failed to recover interrupted worker for job %s",
+                    interrupted_job.job_id,
+                )
+
+        return relaunched_jobs
+
     async def reconcile_stale_workers(
         self,
         *,

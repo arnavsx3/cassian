@@ -8,6 +8,7 @@ from cassian.core.config import Settings, get_settings
 from cassian.infra.checkpoints import CheckpointStore, build_checkpoint_store
 from cassian.infra.queueing import InMemoryJobQueue, JobQueue, SqsJobQueue
 from cassian.services.job_state import AppState
+from cassian.workers.interruption import ImdsSpotInterruptionMonitor
 from cassian.workers.local_worker import LocalWorker
 
 
@@ -70,11 +71,19 @@ def build_runtime(
             settings.sqs_wait_time_seconds + 2,
         )
 
+    interruption_monitor = (
+        ImdsSpotInterruptionMonitor()
+        if settings.worker_execution_mode == "ec2"
+        else None
+    )
+
     worker = LocalWorker(
         state=job_state,
         job_queue=job_queue,
         chunk_delay_seconds=settings.worker_chunk_delay_seconds,
         poll_interval_seconds=poll_interval_seconds,
+        interruption_monitor=interruption_monitor,
+        interruption_poll_seconds=settings.worker_interruption_poll_seconds,
     )
 
     return AppRuntime(

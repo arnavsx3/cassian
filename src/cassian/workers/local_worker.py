@@ -1,11 +1,13 @@
 import asyncio
 import contextlib
 import logging
+from time import monotonic
 
 from cassian.domain.models import JobStatus
 from cassian.infra.checkpoints import CheckpointConflictError
 from cassian.infra.queueing import JobQueue
 from cassian.services.job_state import AppState, WorkerFencedError
+from cassian.workers.interruption import InterruptionMonitor
 
 logger = logging.getLogger(__name__)
 
@@ -17,11 +19,15 @@ class LocalWorker:
         job_queue: JobQueue,
         chunk_delay_seconds: float = 0.05,
         poll_interval_seconds: float = 1.0,
+        interruption_monitor: InterruptionMonitor | None = None,
+        interruption_poll_seconds: float = 5.0,
     ) -> None:
         self.state = state
         self.job_queue = job_queue
         self.chunk_delay_seconds = chunk_delay_seconds
         self.poll_interval_seconds = poll_interval_seconds
+        self.interruption_monitor = interruption_monitor
+        self.interruption_poll_seconds = interruption_poll_seconds
         self._task: asyncio.Task[None] | None = None
         self._stop_event = asyncio.Event()
 
@@ -41,6 +47,8 @@ class LocalWorker:
         *,
         worker_generation: int | None = None,
     ) -> None:
+        next_interruption_check = 0.0
+
         try:
             self.state.mark_running(
                 job_id,
@@ -48,6 +56,29 @@ class LocalWorker:
             )
 
             while True:
+                if (
+                    worker_generation is not None
+                    and self.interruption_monitor is not None
+                    and monotonic() >= next_interruption_check
+                ):
+                    next_interruption_check = (
+                        monotonic() + self.interruption_poll_seconds
+                    )
+                    notice = await asyncio.to_thread(self.interruption_monitor.check)
+
+                    if notice is not None:
+                        self.state.mark_spot_interruption(
+                            job_id,
+                            worker_generation=worker_generation,
+                            action=notice.action,
+                        )
+                        logger.warning(
+                            "Spot interruption received for job %s: %s",
+                            job_id,
+                            notice.action,
+                        )
+                        return
+
                 self.state.record_worker_heartbeat(
                     job_id,
                     worker_generation=worker_generation,

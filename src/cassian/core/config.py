@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     embedded_worker_enabled: bool = True
     worker_poll_interval_seconds: float = 1.0
     worker_execution_mode: Literal["local", "ec2"] = "local"
+    worker_interruption_poll_seconds: float = Field(default=5.0, gt=0)
     worker_heartbeat_timeout_seconds: int = Field(default=90, gt=0)
     controller_reconcile_interval_seconds: int = Field(default=30, gt=0)
     max_worker_launch_attempts: int = Field(default=3, gt=0)
