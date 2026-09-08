@@ -8,7 +8,7 @@ SIMULATION_DATASET_VERSION = "2026-09-01-demo-v1"
 SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
     SpotPoolProfile(
         instance_type="c6i.large",
-        region="ap-south-1",
+        region="us-east-1",
         vcpus=2,
         memory_gib=4.0,
         spot_price_per_hour=0.031,
@@ -17,7 +17,7 @@ SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
     ),
     SpotPoolProfile(
         instance_type="c6i.xlarge",
-        region="ap-south-1",
+        region="us-east-1",
         vcpus=4,
         memory_gib=8.0,
         spot_price_per_hour=0.061,
@@ -26,7 +26,7 @@ SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
     ),
     SpotPoolProfile(
         instance_type="m6i.large",
-        region="ap-south-1",
+        region="us-east-1",
         vcpus=2,
         memory_gib=8.0,
         spot_price_per_hour=0.039,
@@ -35,7 +35,7 @@ SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
     ),
     SpotPoolProfile(
         instance_type="m6i.xlarge",
-        region="ap-south-1",
+        region="us-east-1",
         vcpus=4,
         memory_gib=16.0,
         spot_price_per_hour=0.077,
@@ -44,7 +44,7 @@ SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
     ),
     SpotPoolProfile(
         instance_type="r6i.large",
-        region="ap-south-1",
+        region="us-east-1",
         vcpus=2,
         memory_gib=16.0,
         spot_price_per_hour=0.051,
@@ -53,7 +53,7 @@ SPOT_POOL_PROFILES: tuple[SpotPoolProfile, ...] = (
     ),
     SpotPoolProfile(
         instance_type="c7i.xlarge",
-        region="ap-south-1",
+        region="us-east-1",
         vcpus=4,
         memory_gib=8.0,
         spot_price_per_hour=0.057,

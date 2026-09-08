@@ -17,7 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Run deterministic Cassian placement simulations."
     )
-    parser.add_argument("--region", default="ap-south-1")
+    parser.add_argument("--region", default="us-east-1")
     parser.add_argument(
         "--jobs",
         type=int,
