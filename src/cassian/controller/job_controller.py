@@ -4,7 +4,11 @@ from datetime import UTC, datetime, timedelta
 from cassian.controller.worker_dispatcher import WorkerDispatchPort
 from cassian.domain.models import JobView
 from cassian.infra.queueing import JobQueue
-from cassian.services.job_state import AppState, WorkerFencedError
+from cassian.services.job_state import (
+    AppState,
+    WorkerFencedError,
+    WorkerLaunchLimitExceeded,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -73,6 +77,16 @@ class JobController:
     def list_jobs(self) -> list[JobView]:
         return self.state.list_jobs()
 
+    def abandon_job(self, job_id: str, *, reason: str) -> JobView:
+        job = self.state.get_job(job_id)
+        if job is None:
+            raise KeyError(f"Unknown job_id: {job_id}")
+
+        if job.worker_instance_id is not None:
+            self._terminate_worker_safely(job.worker_instance_id)
+
+        return self.state.abandon_job(job_id, reason=reason)
+
     async def reconcile_interrupted_workers(
         self,
         *,
@@ -87,16 +101,7 @@ class JobController:
         for interrupted_job in self.state.find_interrupted_jobs():
             try:
                 if interrupted_job.worker_instance_id is not None:
-                    try:
-                        self.worker_dispatcher.terminate(
-                            instance_id=interrupted_job.worker_instance_id
-                        )
-                    except Exception:
-                        logger.warning(
-                            "Could not terminate interrupted worker %s",
-                            interrupted_job.worker_instance_id,
-                            exc_info=True,
-                        )
+                    self._terminate_worker_safely(interrupted_job.worker_instance_id)
 
                 self.state.begin_recovery(
                     interrupted_job.job_id,
@@ -104,6 +109,11 @@ class JobController:
                     now=current_time,
                 )
                 relaunched_jobs.append(self._launch_worker(interrupted_job.job_id))
+            except WorkerLaunchLimitExceeded:
+                logger.warning(
+                    "Job %s exhausted worker launch attempts and was marked FAILED",
+                    interrupted_job.job_id,
+                )
             except WorkerFencedError:
                 logger.info(
                     "Skipping interruption recovery for job %s because it changed",
@@ -135,9 +145,7 @@ class JobController:
         ):
             try:
                 if stale_job.worker_instance_id is not None:
-                    self.worker_dispatcher.terminate(
-                        instance_id=stale_job.worker_instance_id
-                    )
+                    self._terminate_worker_safely(stale_job.worker_instance_id)
 
                 self.state.begin_recovery(
                     stale_job.job_id,
@@ -145,6 +153,11 @@ class JobController:
                     now=current_time,
                 )
                 relaunched_jobs.append(self._launch_worker(stale_job.job_id))
+            except WorkerLaunchLimitExceeded:
+                logger.warning(
+                    "Job %s exhausted worker launch attempts and was marked FAILED",
+                    stale_job.job_id,
+                )
             except WorkerFencedError:
                 logger.info(
                     "Skipping stale recovery for job %s because it changed",
@@ -189,3 +202,17 @@ class JobController:
             instance_type=launch.instance_type,
             market_type=launch.market_type,
         )
+
+    def _terminate_worker_safely(self, instance_id: str) -> None:
+        if self.worker_dispatcher is None:
+            return
+
+        try:
+            self.worker_dispatcher.terminate(instance_id=instance_id)
+        except Exception:
+            # A terminated/missing instance is already safe; recovery can proceed.
+            logger.warning(
+                "Could not terminate worker %s; continuing recovery",
+                instance_id,
+                exc_info=True,
+            )

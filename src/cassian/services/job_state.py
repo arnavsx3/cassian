@@ -11,6 +11,10 @@ class WorkerFencedError(RuntimeError):
     """Raised when a replaced worker tries to update a job."""
 
 
+class WorkerLaunchLimitExceeded(RuntimeError):
+    """Raised after a job reaches its configured worker-launch limit."""
+
+
 class AppState:
     def __init__(
         self,
@@ -104,6 +108,55 @@ class AppState:
         job.last_spot_interruption_action = action
         return self.job_repository.save(job)
 
+    def mark_failed(
+        self,
+        job_id: str,
+        *,
+        reason: str,
+        now: datetime | None = None,
+    ) -> JobView:
+        job = self._require_job(job_id)
+
+        if job.status == JobStatus.COMPLETED:
+            raise WorkerFencedError(f"Job {job_id} already completed")
+
+        # Fence a worker that is late, alive, or about to report progress.
+        job.worker_generation += 1
+        job.status = JobStatus.FAILED
+        job.failure_reason = reason
+        job.failed_at = now or datetime.now(UTC)
+        job.worker_instance_id = None
+        job.worker_instance_type = None
+        job.worker_market_type = None
+        job.worker_started_at = None
+        job.worker_heartbeat_at = None
+        return self.job_repository.save(job)
+
+    def abandon_job(
+        self,
+        job_id: str,
+        *,
+        reason: str,
+        now: datetime | None = None,
+    ) -> JobView:
+        job = self._require_job(job_id)
+
+        if job.status == JobStatus.COMPLETED:
+            raise ValueError("Completed jobs cannot be abandoned")
+
+        # Incrementing generation prevents an old worker from reviving this job.
+        job.worker_generation += 1
+        job.status = JobStatus.ABANDONED
+        job.failure_reason = reason
+        job.failed_at = now or datetime.now(UTC)
+        job.worker_instance_id = None
+        job.worker_instance_type = None
+        job.worker_market_type = None
+        job.worker_launch_requested_at = None
+        job.worker_started_at = None
+        job.worker_heartbeat_at = None
+        return self.job_repository.save(job)
+
     def restore_incomplete_jobs(
         self,
         *,
@@ -112,7 +165,11 @@ class AppState:
         job_ids_to_enqueue: list[str] = []
 
         for job in self.job_repository.list():
-            if job.status == JobStatus.COMPLETED:
+            if job.status in {
+                JobStatus.COMPLETED,
+                JobStatus.FAILED,
+                JobStatus.ABANDONED,
+            }:
                 continue
 
             if job.status == JobStatus.INTERRUPTING:
@@ -184,7 +241,12 @@ class AppState:
         job = self._require_job(job_id)
 
         if job.worker_launch_attempts >= max_attempts:
-            raise RuntimeError(
+            self.mark_failed(
+                job_id,
+                reason=f"Exceeded maximum worker launch attempts ({max_attempts}).",
+                now=now,
+            )
+            raise WorkerLaunchLimitExceeded(
                 f"Job {job_id} exceeded {max_attempts} worker launch attempts"
             )
 

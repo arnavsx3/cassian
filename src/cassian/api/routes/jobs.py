@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Request
 
-from cassian.domain.models import JobCreate, JobView
+from cassian.domain.models import JobAbandon, JobCreate, JobView
 
 router = APIRouter(tags=["jobs"])
 
@@ -28,6 +28,22 @@ async def create_job(request: Request, payload: JobCreate) -> JobView:
 @router.get("/jobs", response_model=list[JobView])
 async def list_jobs(request: Request) -> list[JobView]:
     return request.app.state.job_controller.list_jobs()
+
+
+@router.post("/jobs/{job_id}/abandon", response_model=JobView)
+async def abandon_job(
+    request: Request,
+    job_id: str,
+    payload: JobAbandon,
+) -> JobView:
+    controller = request.app.state.job_controller
+
+    try:
+        return controller.abandon_job(job_id, reason=payload.reason)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Job not found") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/jobs/{job_id}", response_model=JobView)

@@ -13,6 +13,8 @@ class JobStatus(str, Enum):
     INTERRUPTING = "INTERRUPTING"
     RECOVERING = "RECOVERING"
     COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    ABANDONED = "ABANDONED"
 
 
 class JobCreate(BaseModel):
@@ -22,6 +24,14 @@ class JobCreate(BaseModel):
     required_memory_gib: float = Field(default=4.0, gt=0)
     estimated_runtime_hours: float = Field(default=6.0, gt=0)
     checkpoint_interval_hours: float = Field(default=0.5, gt=0)
+
+
+class JobAbandon(BaseModel):
+    reason: str = Field(
+        default="Abandoned by an operator.",
+        min_length=1,
+        max_length=500,
+    )
 
 
 class JobView(BaseModel):
@@ -56,6 +66,8 @@ class JobView(BaseModel):
     placement_market_type: str | None = None
     placement_expected_total_cost: float | None = None
     placement_interruption_probability: float | None = None
+    failure_reason: str | None = None
+    failed_at: datetime | None = None
     storage_etag: str | None = Field(default=None, exclude=True)
 
     @classmethod
