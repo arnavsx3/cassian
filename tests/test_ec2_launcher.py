@@ -70,7 +70,7 @@ def test_ec2_launcher_bootstraps_strategy_selected_spot_worker() -> None:
     assert "CASSIAN_WORKER_GENERATION=2" in user_data
     assert "CASSIAN_PLACEMENT_STRATEGY=RISK_AWARE" in user_data
     assert "CASSIAN_WORKER_ARTIFACT_S3_URI=" in user_data
-    assert "dnf install -y unzip curl" in user_data
+    assert "dnf install -y unzip" in user_data
     assert "uv sync --frozen --no-dev" in user_data
     assert "trap 'shutdown -h now' EXIT" in user_data
 
