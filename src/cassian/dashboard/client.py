@@ -16,7 +16,7 @@ def fetch_json(
     *,
     base_url: str,
     path: str,
-    timeout_seconds: float = 5.0,
+    timeout_seconds: float = 30.0,
 ) -> Any:
     url = f"{normalize_base_url(base_url)}/{path.lstrip('/')}"
     request = Request(url, headers={"Accept": "application/json"})
@@ -28,7 +28,9 @@ def fetch_json(
         raise CassianApiError(
             f"Cassian API returned HTTP {exc.code} for {path}."
         ) from exc
-    except (TimeoutError, URLError) as exc:
+    except TimeoutError as exc:
+        raise CassianApiError(f"Cassian API timed out while loading {path}.") from exc
+    except URLError as exc:
         raise CassianApiError(
             f"Could not reach the Cassian API at {normalize_base_url(base_url)}."
         ) from exc
