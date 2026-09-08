@@ -34,7 +34,7 @@ def test_fetch_json_builds_expected_api_url(monkeypatch) -> None:
 
     def fake_urlopen(request, timeout: float):
         requested_urls.append(request.full_url)
-        assert timeout == 5.0
+        assert timeout == 30.0
         return FakeResponse({"status": "ok"})
 
     monkeypatch.setattr("cassian.dashboard.client.urlopen", fake_urlopen)
