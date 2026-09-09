@@ -14,6 +14,8 @@ def make_job(
     spot_interruption_count: int = 0,
     worker_instance_id: str | None = None,
     expected_cost: float | None = None,
+    worker_runtime_seconds: float = 0.0,
+    observed_worker_cost: float = 0.0,
 ) -> JobView:
     job = JobView.new(
         total_records=total_records,
@@ -26,10 +28,12 @@ def make_job(
     job.spot_interruption_count = spot_interruption_count
     job.worker_instance_id = worker_instance_id
     job.placement_expected_total_cost = expected_cost
+    job.worker_runtime_seconds = worker_runtime_seconds
+    job.estimated_worker_compute_cost = observed_worker_cost
     return job
 
 
-def test_build_fleet_overview_aggregates_job_health() -> None:
+def test_build_fleet_overview_aggregates_job_health_and_costs() -> None:
     overview = build_fleet_overview(
         [
             make_job(
@@ -38,6 +42,8 @@ def test_build_fleet_overview_aggregates_job_health() -> None:
                 processed_records=100,
                 checkpoint_count=2,
                 expected_cost=0.25,
+                worker_runtime_seconds=60.0,
+                observed_worker_cost=0.05,
             ),
             make_job(
                 status=JobStatus.RECOVERING,
@@ -48,6 +54,8 @@ def test_build_fleet_overview_aggregates_job_health() -> None:
                 spot_interruption_count=1,
                 worker_instance_id="i-active-worker",
                 expected_cost=0.5,
+                worker_runtime_seconds=120.0,
+                observed_worker_cost=0.1,
             ),
             make_job(
                 status=JobStatus.FAILED,
@@ -57,6 +65,8 @@ def test_build_fleet_overview_aggregates_job_health() -> None:
                 spot_interruption_count=2,
                 worker_instance_id="i-terminated-worker",
                 expected_cost=0.1,
+                worker_runtime_seconds=30.0,
+                observed_worker_cost=0.025,
             ),
             make_job(
                 status=JobStatus.ABANDONED,
@@ -85,3 +95,5 @@ def test_build_fleet_overview_aggregates_job_health() -> None:
     assert overview.total_spot_interruptions == 3
     assert overview.active_worker_count == 1
     assert overview.estimated_placement_cost == 0.85
+    assert overview.observed_worker_runtime_seconds == 210.0
+    assert overview.estimated_observed_worker_cost == 0.175
