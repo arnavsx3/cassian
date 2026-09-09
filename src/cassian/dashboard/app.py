@@ -54,6 +54,8 @@ def job_rows(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "Recoveries": job["recovery_count"],
             "Worker Type": job["worker_instance_type"] or "Not launched",
             "Placement": job["placement_strategy"] or "Not selected",
+            "Observed Runtime": f"{job['worker_runtime_seconds'] / 60:.1f} min",
+            "Observed Cost": format_currency(job["estimated_worker_compute_cost"]),
         }
         for job in jobs
     ]
@@ -314,7 +316,14 @@ def render_job_details(job: dict[str, Any]) -> None:
     with resilience_col:
         st.markdown("#### Resilience and Cost")
         st.write(
-            f"Expected cost: `{format_currency(job['placement_expected_total_cost'])}`"
+            f'Expected cost: `{format_currency(job["placement_expected_total_cost"])}`'
+        )
+        st.write(
+            f'Observed runtime: `{job["worker_runtime_seconds"] / 60:.1f} minutes`'
+        )
+        st.write(
+            "Observed worker cost: "
+            f'`{format_currency(job["estimated_worker_compute_cost"])}`'
         )
 
         interruption_probability = job["placement_interruption_probability"]
@@ -323,11 +332,15 @@ def render_job_details(job: dict[str, Any]) -> None:
         else:
             st.write(
                 "Interruption probability: "
-                f"`{interruption_probability * 100:.4f}% per hour`"
+                f'`{interruption_probability * 100:.4f}% per hour`'
             )
 
-        st.write(f"Last heartbeat: `{format_timestamp(job['worker_heartbeat_at'])}`")
-
+        st.write(f'Last heartbeat: `{format_timestamp(job["worker_heartbeat_at"])}`')
+        st.caption(
+            f'Pricing source: {job["pricing_source"] or "Not recorded"} '
+            "(estimate, not AWS billed cost)."
+        )
+    
     if job["failure_reason"]:
         st.error(f"Failure reason: {job['failure_reason']}")
 
@@ -429,8 +442,12 @@ def main() -> None:
     primary_metrics[2].metric("Completed", overview["completed_jobs"])
     primary_metrics[3].metric("Active workers", overview["active_worker_count"])
     primary_metrics[4].metric(
-        "Estimated placement cost",
-        format_currency(overview["estimated_placement_cost"]),
+        "Observed worker cost",
+        format_currency(overview["estimated_observed_worker_cost"]),
+    )
+    st.caption(
+        "Observed worker cost is calculated from recorded worker time and the "
+        "curated placement catalog rate. It is not an AWS billing statement."
     )
 
     resilience_metrics = st.columns(4)
