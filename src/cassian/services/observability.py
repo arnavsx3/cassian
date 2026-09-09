@@ -60,4 +60,12 @@ def build_fleet_overview(
             sum(job.placement_expected_total_cost or 0.0 for job in job_list),
             6,
         ),
+        observed_worker_runtime_seconds=round(
+            sum(job.worker_runtime_seconds for job in job_list),
+            3,
+        ),
+        estimated_observed_worker_cost=round(
+            sum(job.estimated_worker_compute_cost for job in job_list),
+            6,
+        ),
     )
