@@ -2,9 +2,11 @@ from datetime import UTC, datetime, timedelta
 
 from cassian.domain.models import JobStatus, JobView
 from cassian.infra.checkpoints import CheckpointStore, FileCheckpointStore
-from cassian.placement.models import PlacementDecision
+from cassian.placement.models import PlacementDecision, WorkerMarketType
 from cassian.services.job_repository import JobRepository
 from cassian.workloads.processor import WorkloadProcessor
+
+CURATED_PRICING_SOURCE = "curated placement catalog"
 
 
 class WorkerFencedError(RuntimeError):
@@ -62,6 +64,8 @@ class AppState:
         job.placement_interruption_probability = (
             decision.cost_estimate.interruption_probability
         )
+        job.worker_hourly_rate = self._worker_hourly_rate(decision)
+        job.pricing_source = CURATED_PRICING_SOURCE
         return self.job_repository.save(job)
 
     def attach_worker_launch(
@@ -120,7 +124,7 @@ class AppState:
         if job.status == JobStatus.COMPLETED:
             raise WorkerFencedError(f"Job {job_id} already completed")
 
-        # Fence a worker that is late, alive, or about to report progress.
+        self._account_worker_runtime(job, ended_at=now or datetime.now(UTC))
         job.worker_generation += 1
         job.status = JobStatus.FAILED
         job.failure_reason = reason
@@ -144,7 +148,7 @@ class AppState:
         if job.status == JobStatus.COMPLETED:
             raise ValueError("Completed jobs cannot be abandoned")
 
-        # Incrementing generation prevents an old worker from reviving this job.
+        self._account_worker_runtime(job, ended_at=now or datetime.now(UTC))
         job.worker_generation += 1
         job.status = JobStatus.ABANDONED
         job.failure_reason = reason
@@ -227,6 +231,7 @@ class AppState:
         job = self.workload_processor.process_chunk(job)
 
         if job.processed_records >= job.total_records:
+            self._account_worker_runtime(job, ended_at=datetime.now(UTC))
             job.status = JobStatus.COMPLETED
 
         return self.job_repository.save(job)
@@ -269,6 +274,7 @@ class AppState:
         if job.status == JobStatus.COMPLETED:
             raise WorkerFencedError(f"Job {job_id} already completed")
 
+        self._account_worker_runtime(job, ended_at=now or datetime.now(UTC))
         job.status = JobStatus.RECOVERING
         job.recovery_count += 1
         job.worker_instance_id = None
@@ -320,6 +326,33 @@ class AppState:
                 stale_jobs.append(job)
 
         return stale_jobs
+
+    def _account_worker_runtime(self, job: JobView, *, ended_at: datetime) -> None:
+        if (
+            job.worker_started_at is None
+            or job.worker_hourly_rate is None
+            or job.worker_runtime_accounted_generation >= job.worker_generation
+        ):
+            return
+
+        last_known_worker_time = job.worker_heartbeat_at or ended_at
+        effective_end = min(last_known_worker_time, ended_at)
+
+        if effective_end <= job.worker_started_at:
+            return
+
+        runtime_seconds = (effective_end - job.worker_started_at).total_seconds()
+        estimated_cost = runtime_seconds / 3600 * job.worker_hourly_rate
+
+        job.worker_runtime_seconds += runtime_seconds
+        job.estimated_worker_compute_cost += estimated_cost
+        job.worker_runtime_accounted_generation = job.worker_generation
+
+    def _worker_hourly_rate(self, decision: PlacementDecision) -> float:
+        if decision.market_type == WorkerMarketType.SPOT:
+            return decision.profile.spot_price_per_hour
+
+        return decision.profile.on_demand_price_per_hour
 
     def _require_job(self, job_id: str) -> JobView:
         job = self.job_repository.get(job_id)
