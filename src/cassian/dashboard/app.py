@@ -26,7 +26,15 @@ STATUS_COLORS = {
 def format_currency(value: float | None) -> str:
     if value is None:
         return "Unavailable"
+    if abs(value) < 0.01:
+        return f"${value:,.6f}"
     return f"${value:,.4f}"
+
+
+def format_duration(seconds: float) -> str:
+    if seconds < 60:
+        return f"{seconds:.1f} sec"
+    return f"{seconds / 60:.1f} min"
 
 
 def format_timestamp(value: str | None) -> str:
@@ -54,7 +62,7 @@ def job_rows(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "Recoveries": job["recovery_count"],
             "Worker Type": job["worker_instance_type"] or "Not launched",
             "Placement": job["placement_strategy"] or "Not selected",
-            "Observed Runtime": f"{job['worker_runtime_seconds'] / 60:.1f} min",
+            "Observed Runtime": format_duration(job["worker_runtime_seconds"]),
             "Observed Cost": format_currency(job["estimated_worker_compute_cost"]),
         }
         for job in jobs
@@ -316,14 +324,14 @@ def render_job_details(job: dict[str, Any]) -> None:
     with resilience_col:
         st.markdown("#### Resilience and Cost")
         st.write(
-            f'Expected cost: `{format_currency(job["placement_expected_total_cost"])}`'
+            f"Expected cost: `{format_currency(job['placement_expected_total_cost'])}`"
         )
         st.write(
-            f'Observed runtime: `{job["worker_runtime_seconds"] / 60:.1f} minutes`'
+            f"Observed runtime: `{format_duration(job['worker_runtime_seconds'])}`"
         )
         st.write(
             "Observed worker cost: "
-            f'`{format_currency(job["estimated_worker_compute_cost"])}`'
+            f"`{format_currency(job['estimated_worker_compute_cost'])}`"
         )
 
         interruption_probability = job["placement_interruption_probability"]
@@ -332,15 +340,15 @@ def render_job_details(job: dict[str, Any]) -> None:
         else:
             st.write(
                 "Interruption probability: "
-                f'`{interruption_probability * 100:.4f}% per hour`'
+                f"`{interruption_probability * 100:.4f}% per hour`"
             )
 
-        st.write(f'Last heartbeat: `{format_timestamp(job["worker_heartbeat_at"])}`')
+        st.write(f"Last heartbeat: `{format_timestamp(job['worker_heartbeat_at'])}`")
         st.caption(
-            f'Pricing source: {job["pricing_source"] or "Not recorded"} '
+            f"Pricing source: {job['pricing_source'] or 'Not recorded'} "
             "(estimate, not AWS billed cost)."
         )
-    
+
     if job["failure_reason"]:
         st.error(f"Failure reason: {job['failure_reason']}")
 
