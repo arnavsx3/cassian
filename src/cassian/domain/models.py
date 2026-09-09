@@ -50,6 +50,8 @@ class FleetOverview(BaseModel):
     total_spot_interruptions: int
     active_worker_count: int
     estimated_placement_cost: float
+    observed_worker_runtime_seconds: float
+    estimated_observed_worker_cost: float
 
 
 class JobView(BaseModel):
@@ -75,6 +77,11 @@ class JobView(BaseModel):
     worker_heartbeat_at: datetime | None = None
     worker_launch_attempts: int = 0
     worker_generation: int = 0
+    worker_runtime_seconds: float = 0.0
+    estimated_worker_compute_cost: float = 0.0
+    worker_hourly_rate: float | None = None
+    worker_runtime_accounted_generation: int = 0
+    pricing_source: str | None = None
     spot_interruption_count: int = 0
     last_spot_interruption_at: datetime | None = None
     last_spot_interruption_action: str | None = None
