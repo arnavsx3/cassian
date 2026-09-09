@@ -1,5 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from cassian.infra.checkpoints import FileCheckpointStore
 from cassian.placement.models import (
     CostEstimate,
@@ -89,5 +91,5 @@ def test_recovery_accounts_each_worker_generation_once(tmp_path) -> None:
     assert recovered_again is not None
 
     assert recovered_job.worker_runtime_seconds == 300.0
-    assert recovered_job.estimated_worker_compute_cost == 0.003
+    assert recovered_job.estimated_worker_compute_cost == pytest.approx(0.003)
     assert recovered_again.worker_runtime_accounted_generation == 1
