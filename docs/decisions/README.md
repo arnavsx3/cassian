@@ -1,0 +1,10 @@
+# Architecture decisions
+
+Architecture decision records (ADRs) explain decisions that constrain future
+implementation. They are short, versioned with the code, and should be superseded
+rather than silently rewritten after implementation depends on them.
+
+| ADR | Status | Decision |
+| --- | --- | --- |
+| [0001](0001-state-and-checkpoint-boundaries.md) | Accepted | DynamoDB owns job state; S3 owns checkpoint payloads |
+| [0002](0002-operational-placement-policy.md) | Accepted | Use deterministic Spot-first fallback instead of risk prediction |

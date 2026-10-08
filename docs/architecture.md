@@ -1,0 +1,103 @@
+# System architecture
+
+## Goal
+
+Cassian is a batch execution platform built around a simple policy: start cheaply
+on Spot, recover safely from interruption, and escalate to On-Demand after a
+configured number of interrupted attempts.
+
+The control plane owns orchestration. Workers own workload execution and durable
+checkpoint creation. Infrastructure adapters keep AWS and Kubernetes details out
+of the domain model.
+
+## Components
+
+### FastAPI control plane
+
+The API validates job submissions, creates the initial DynamoDB record, returns
+job status, and exposes Prometheus metrics. A reconciler in the control-plane
+deployment observes incomplete attempts and creates replacement Kubernetes Jobs.
+
+The API never performs batch work in-process in production.
+
+### DynamoDB job repository
+
+DynamoDB is the authoritative store for:
+
+- job policy and lifecycle status;
+- active generation and attempt history;
+- placement and interruption counters;
+- checkpoint metadata, not checkpoint payloads;
+- failure and recovery timestamps; and
+- runtime and estimated-cost accounting inputs.
+
+State mutations use conditional writes. A worker update is accepted only when its
+generation matches the job's active generation.
+
+### S3 checkpoint store
+
+S3 stores only the workload state required to resume execution. Checkpoints are
+immutable by generation and sequence, for example:
+
+```text
+s3://<bucket>/jobs/<job-id>/generations/<generation>/checkpoints/<sequence>.json
+```
+
+The job record points to the latest accepted checkpoint. DynamoDB, not an S3
+object listing, determines the current job status.
+
+### Kubernetes Jobs
+
+Every attempt is a separate Kubernetes Job. The scheduler selects a node group
+through labels, taints, tolerations, and affinity:
+
+- Spot attempts run only on the Spot worker node group.
+- fallback and `on_demand_only` attempts run on the On-Demand node group.
+- the API, Prometheus, Grafana, and platform controllers run On-Demand.
+
+Job names include the Cassian job ID and generation so reconciliation is
+idempotent and inspectable.
+
+### Worker
+
+The worker receives a job ID and generation, loads the job record and latest
+checkpoint, processes bounded units of work, writes checkpoints, and reports
+heartbeats and terminal state. It handles SIGTERM by stopping new work and writing
+a final best-effort checkpoint within the pod termination grace period.
+
+Generation fencing remains authoritative even if an old worker survives long
+enough to issue another update.
+
+### Node termination handling
+
+AWS Node Termination Handler reacts to Spot interruption notices and drains the
+node. Kubernetes sends SIGTERM to the worker pod. The worker checkpoints and exits;
+the reconciler then observes the incomplete attempt and creates the next
+generation.
+
+### Observability
+
+The API exposes low-cardinality Prometheus metrics. Grafana has three dashboards:
+
+- Reliability: completion rate, failures, retries, and p50/p95 duration.
+- Recovery: interruptions, checkpoint freshness, recovery success, and p95
+  recovery time.
+- Cost: Spot and On-Demand runtime, estimated On-Demand baseline, estimated
+  savings, and fallback count.
+
+Job IDs belong in logs and traces, not metric labels.
+
+## Security boundaries
+
+- GitHub Actions assumes a deploy role through GitHub OIDC.
+- Pods access DynamoDB or S3 through separate least-privilege IRSA roles.
+- No long-lived AWS credentials are stored in GitHub, images, Helm values, or
+  Kubernetes Secrets.
+- The API service account can mutate only Cassian Jobs in its namespace.
+- Worker containers run without Kubernetes API write access.
+
+## Deployment flow
+
+GitHub Actions runs tests and linting, scans images with Trivy, builds immutable
+API and worker images, pushes them to ECR, and deploys exact image digests through
+Helm. Infrastructure provisioning is kept separate from application deployment.

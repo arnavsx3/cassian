@@ -1,0 +1,87 @@
+# Migration plan
+
+The migration is incremental: every phase ends with a green test suite and a
+deployable or locally runnable system. Old paths are removed only after their
+replacement is tested.
+
+## Phase 0 — lock the contract
+
+- Define the target architecture, lifecycle, execution policies, and safety
+  invariants.
+- Keep the existing recovery and generation-fencing tests as regression coverage.
+- Clearly distinguish current prototype behavior from target behavior.
+
+Exit condition: the repository has one unambiguous product story and an ordered
+delivery plan.
+
+## Phase 1 — separate job state from checkpoints
+
+- Introduce `ExecutionPolicy`, placement, attempt, and checkpoint metadata domain
+  types.
+- Replace the repository's dependency on `CheckpointStore` with a dedicated job
+  repository port.
+- Add in-memory/file test adapters and a DynamoDB implementation with conditional
+  generation updates.
+- Redesign S3 storage to save checkpoint payloads only.
+
+Exit condition: job lifecycle state is persisted independently of checkpoint
+payloads and stale-worker writes are rejected by repository tests.
+
+## Phase 2 — make the worker container-native
+
+- Give API and worker separate Dockerfiles and entrypoints.
+- Replace EC2 metadata interruption polling with SIGTERM handling.
+- Resume the latest accepted S3 checkpoint and publish periodic checkpoints.
+- Remove production filesystem state and embedded workers.
+
+Exit condition: a local worker can be terminated, restarted with a higher
+generation, and complete from its checkpoint.
+
+## Phase 3 — add Kubernetes orchestration
+
+- Implement a Kubernetes Job adapter behind the worker-dispatch port.
+- Add deterministic Job manifests for Spot and On-Demand placement.
+- Implement idempotent reconciliation against DynamoDB and Kubernetes state.
+- Add integration tests for missing pods, failed pods, duplicate reconciliation,
+  and Spot-to-On-Demand fallback.
+
+Exit condition: a local Kubernetes cluster demonstrates termination and recovery.
+
+## Phase 4 — package the platform
+
+- Create a Helm chart for the API, reconciler, service accounts, RBAC, Jobs,
+  Prometheus scrape configuration, and Grafana dashboards.
+- Add values schemas and separate local/demo values.
+- Install AWS Node Termination Handler and the monitoring stack as explicit chart
+  dependencies or documented companion releases.
+
+Exit condition: one documented Helm flow installs Cassian into an existing EKS
+cluster.
+
+## Phase 5 — provision AWS and delivery automation
+
+- Provision EKS, Spot and On-Demand managed node groups, DynamoDB, S3, ECR, OIDC,
+  and least-privilege IRSA roles.
+- Add GitHub Actions for tests, lint, Trivy, image publication, and Helm deployment.
+- Pin actions and images to immutable versions or digests.
+
+Exit condition: a commit can produce scanned images and an authenticated Helm
+deployment without stored AWS keys.
+
+## Phase 6 — prove the platform
+
+- Add Prometheus metrics and the reliability, recovery, and cost dashboards.
+- Run the forced Spot-node termination demonstration.
+- Record success criteria and evidence in `docs/demo.md`.
+- Remove Streamlit, SQS, direct EC2 launching, UserData/ZIP artifacts, the
+  placement catalogue, and simulator outputs.
+
+Exit condition: the demo proves checkpoint resume, bounded recovery, fallback,
+and estimated savings from persisted operational data.
+
+## First implementation slice
+
+Phase 1 begins with the domain and persistence boundary, not EKS manifests. If
+DynamoDB and S3 responsibilities remain mixed, Kubernetes only distributes the
+existing coupling and makes recovery harder to reason about. Once this boundary
+is tested, the worker and orchestrator can evolve independently.
