@@ -1,11 +1,12 @@
 # Account-specific overlay for the manually provisioned cassian-demo EKS
-# environment. Image tags stay explicit so a deployment cannot silently use a
-# mutable image; replace them with the immutable tags produced by CI.
+# environment. Images are pinned to the ECR digests produced from commit
+# 1d0a852, so a later tag change cannot alter this deployment.
 api:
   replicaCount: 1
   image:
     repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    tag: REPLACE_WITH_IMMUTABLE_TAG
+    tag: 1d0a852
+    digest: sha256:ca378bcdb7361be1849967ed5c5282742ef4dcb343d97f1e941ff1627250b43d
   serviceAccount:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianApiRole
@@ -14,7 +15,8 @@ controller:
   replicaCount: 1
   image:
     repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    tag: REPLACE_WITH_IMMUTABLE_TAG
+    tag: 1d0a852
+    digest: sha256:ca378bcdb7361be1849967ed5c5282742ef4dcb343d97f1e941ff1627250b43d
   serviceAccount:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianControllerRole
@@ -30,4 +32,4 @@ aws:
   checkpointBucket: cassian-checkpoints-161012475209-us-east-1
 
 kubernetes:
-  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker:REPLACE_WITH_IMMUTABLE_TAG
+  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:36a4e729232a1e40416f097e51a656d19effd2c3afab5a783183c4daa0339632

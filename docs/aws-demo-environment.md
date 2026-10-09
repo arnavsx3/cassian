@@ -101,8 +101,8 @@ provider, so no AWS access keys are placed in Pods.
 
 The deployable account overlay is
 [`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It
-intentionally leaves image tags as required placeholders until the first CI
-image build produces immutable tags.
+pins the API/controller and worker images to their ECR digests, built from
+commit `1d0a852`.
 
 ## Remaining setup
 
