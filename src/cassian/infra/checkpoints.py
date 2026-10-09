@@ -16,7 +16,7 @@ from cassian.services.checkpoint_store import (
 
 class FileCheckpointStore:
     def __init__(self, base_path: Path | None = None) -> None:
-        self.base_path = base_path or Path("data/checkpoints")
+        self.base_path = base_path or Path("/tmp/cassian/checkpoints")
         self.base_path.mkdir(parents=True, exist_ok=True)
 
     def save(self, checkpoint: WorkloadCheckpoint) -> CheckpointReference:

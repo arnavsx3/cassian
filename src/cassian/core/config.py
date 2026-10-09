@@ -14,11 +14,11 @@ class Settings(BaseSettings):
     )
 
     job_backend: Literal["filesystem", "dynamodb"] = "filesystem"
-    job_state_dir: Path = Path("data/jobs")
+    job_state_dir: Path = Path("/tmp/cassian/jobs")
     dynamodb_job_table: str | None = None
 
     checkpoint_backend: Literal["filesystem", "s3"] = "filesystem"
-    checkpoint_dir: Path = Path("data/checkpoints")
+    checkpoint_dir: Path = Path("/tmp/cassian/checkpoints")
     aws_region: str | None = None
     s3_checkpoint_bucket: str | None = None
     s3_checkpoint_prefix: str = "cassian/checkpoints"

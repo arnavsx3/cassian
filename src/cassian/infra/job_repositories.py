@@ -17,7 +17,7 @@ class FileJobRepository:
     """Versioned local job-state storage for development and tests."""
 
     def __init__(self, base_path: Path | None = None) -> None:
-        self.base_path = base_path or Path("data/jobs")
+        self.base_path = base_path or Path("/tmp/cassian/jobs")
         self.base_path.mkdir(parents=True, exist_ok=True)
 
     def create(self, job: JobView) -> JobView:
