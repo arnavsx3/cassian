@@ -2,7 +2,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from cassian.controller.worker_dispatcher import WorkerDispatchPort
-from cassian.domain.models import JobView
+from cassian.domain.models import ExecutionPolicy, JobView
 from cassian.infra.queueing import JobQueue
 from cassian.services.job_state import (
     AppState,
@@ -37,6 +37,8 @@ class JobController:
         required_memory_gib: float,
         estimated_runtime_hours: float,
         checkpoint_interval_hours: float,
+        execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
+        max_spot_interruptions: int = 2,
     ) -> JobView:
         job = self.state.create_job(
             total_records=total_records,
@@ -45,6 +47,8 @@ class JobController:
             required_memory_gib=required_memory_gib,
             estimated_runtime_hours=estimated_runtime_hours,
             checkpoint_interval_hours=checkpoint_interval_hours,
+            execution_policy=execution_policy,
+            max_spot_interruptions=max_spot_interruptions,
         )
 
         try:

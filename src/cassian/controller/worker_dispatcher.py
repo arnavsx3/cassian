@@ -3,7 +3,7 @@ from typing import Literal, Protocol
 
 from cassian.controller.ec2_launcher import Ec2WorkerLauncher, WorkerLaunchResult
 from cassian.core.config import Settings
-from cassian.domain.models import JobView
+from cassian.domain.models import ExecutionPlacement, JobView
 from cassian.placement.catalog import get_spot_pool_profiles
 from cassian.placement.cost_model import (
     estimate_on_demand_job_cost,
@@ -61,7 +61,11 @@ class WorkerDispatcher:
             estimated_runtime_hours=job.estimated_runtime_hours,
         )
         profiles = get_spot_pool_profiles(region=self.settings.aws_region)
-        strategy_name = PlacementStrategyName(self.settings.placement_strategy)
+        strategy_name = (
+            PlacementStrategyName.ON_DEMAND
+            if job.next_execution_placement() == ExecutionPlacement.ON_DEMAND
+            else PlacementStrategyName.CHEAPEST
+        )
         recovery_cost_model = RecoveryCostModel(
             checkpoint_recovery_cost=(self.settings.placement_checkpoint_recovery_cost),
             relaunch_cost=self.settings.placement_relaunch_cost,

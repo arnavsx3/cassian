@@ -95,3 +95,34 @@ async def test_job_flows_to_completion(tmp_path) -> None:
     assert final_payload is not None
     assert final_payload["status"] == "COMPLETED"
     assert final_payload["processed_records"] == 100_000
+
+
+@pytest.mark.asyncio
+async def test_job_accepts_execution_policy(tmp_path) -> None:
+    app = create_app(
+        settings=Settings(
+            queue_backend="memory",
+            checkpoint_backend="filesystem",
+            embedded_worker_enabled=False,
+            worker_execution_mode="local",
+        ),
+        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        job_queue=InMemoryJobQueue(),
+    )
+
+    async with LifespanManager(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.post(
+                "/jobs",
+                json={
+                    "total_records": 100_000,
+                    "chunk_size": 50_000,
+                    "execution_policy": "on_demand_only",
+                    "max_spot_interruptions": 4,
+                },
+            )
+
+    assert response.status_code == 201
+    assert response.json()["execution_policy"] == "on_demand_only"
+    assert response.json()["max_spot_interruptions"] == 4

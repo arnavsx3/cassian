@@ -17,6 +17,16 @@ class JobStatus(str, Enum):
     ABANDONED = "ABANDONED"
 
 
+class ExecutionPolicy(str, Enum):
+    SPOT_PREFERRED = "spot_preferred"
+    ON_DEMAND_ONLY = "on_demand_only"
+
+
+class ExecutionPlacement(str, Enum):
+    SPOT = "spot"
+    ON_DEMAND = "on_demand"
+
+
 class JobCreate(BaseModel):
     total_records: int = Field(default=200_000, gt=0)
     chunk_size: int = Field(default=50_000, gt=0)
@@ -24,6 +34,8 @@ class JobCreate(BaseModel):
     required_memory_gib: float = Field(default=4.0, gt=0)
     estimated_runtime_hours: float = Field(default=6.0, gt=0)
     checkpoint_interval_hours: float = Field(default=0.5, gt=0)
+    execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED
+    max_spot_interruptions: int = Field(default=2, gt=0)
 
 
 class JobAbandon(BaseModel):
@@ -63,6 +75,8 @@ class JobView(BaseModel):
     required_memory_gib: float
     estimated_runtime_hours: float
     checkpoint_interval_hours: float
+    execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED
+    max_spot_interruptions: int = Field(default=2, gt=0)
     processed_records: int
     progress_percent: float
     last_checkpoint_records: int
@@ -105,6 +119,8 @@ class JobView(BaseModel):
         required_memory_gib: float = 4.0,
         estimated_runtime_hours: float = 6.0,
         checkpoint_interval_hours: float = 0.5,
+        execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
+        max_spot_interruptions: int = 2,
     ) -> "JobView":
         return cls(
             job_id=f"JOB-{uuid4().hex[:8].upper()}",
@@ -115,6 +131,8 @@ class JobView(BaseModel):
             required_memory_gib=required_memory_gib,
             estimated_runtime_hours=estimated_runtime_hours,
             checkpoint_interval_hours=checkpoint_interval_hours,
+            execution_policy=execution_policy,
+            max_spot_interruptions=max_spot_interruptions,
             processed_records=0,
             progress_percent=0.0,
             last_checkpoint_records=0,
@@ -125,3 +143,12 @@ class JobView(BaseModel):
             worker_instance_type=None,
             worker_market_type=None,
         )
+
+    def next_execution_placement(self) -> ExecutionPlacement:
+        if self.execution_policy == ExecutionPolicy.ON_DEMAND_ONLY:
+            return ExecutionPlacement.ON_DEMAND
+
+        if self.spot_interruption_count >= self.max_spot_interruptions:
+            return ExecutionPlacement.ON_DEMAND
+
+        return ExecutionPlacement.SPOT

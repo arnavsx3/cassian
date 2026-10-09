@@ -17,6 +17,8 @@ async def create_job(request: Request, payload: JobCreate) -> JobView:
             required_memory_gib=payload.required_memory_gib,
             estimated_runtime_hours=payload.estimated_runtime_hours,
             checkpoint_interval_hours=payload.checkpoint_interval_hours,
+            execution_policy=payload.execution_policy,
+            max_spot_interruptions=payload.max_spot_interruptions,
         )
     except Exception as exc:
         raise HTTPException(

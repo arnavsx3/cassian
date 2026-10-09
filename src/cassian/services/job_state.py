@@ -1,6 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
-from cassian.domain.models import JobStatus, JobView
+from cassian.domain.models import ExecutionPolicy, JobStatus, JobView
 from cassian.infra.checkpoints import CheckpointStore, FileCheckpointStore
 from cassian.placement.models import PlacementDecision, WorkerMarketType
 from cassian.services.job_repository import JobRepository
@@ -36,6 +36,8 @@ class AppState:
         required_memory_gib: float = 4.0,
         estimated_runtime_hours: float = 6.0,
         checkpoint_interval_hours: float = 0.5,
+        execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
+        max_spot_interruptions: int = 2,
     ) -> JobView:
         job = JobView.new(
             total_records=total_records,
@@ -44,6 +46,8 @@ class AppState:
             required_memory_gib=required_memory_gib,
             estimated_runtime_hours=estimated_runtime_hours,
             checkpoint_interval_hours=checkpoint_interval_hours,
+            execution_policy=execution_policy,
+            max_spot_interruptions=max_spot_interruptions,
         )
         return self.job_repository.create(job)
 
