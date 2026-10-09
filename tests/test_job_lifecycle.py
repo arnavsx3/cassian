@@ -5,6 +5,7 @@ import pytest
 from cassian.controller.ec2_launcher import WorkerLaunchResult
 from cassian.controller.job_controller import JobController
 from cassian.controller.worker_dispatcher import PlacementSelection
+from cassian.domain.models import ExecutionPlacement
 from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.placement.models import (
@@ -33,6 +34,7 @@ class NoLaunchDispatcher:
             interruption_probability_per_hour=0.01,
         )
         return PlacementSelection(
+            placement=ExecutionPlacement.SPOT,
             decision=PlacementDecision(
                 strategy=PlacementStrategyName.RISK_AWARE,
                 market_type=WorkerMarketType.SPOT,
@@ -50,11 +52,12 @@ class NoLaunchDispatcher:
     def dispatch(
         self,
         *,
-        job_id: str,
+        job,
         worker_generation: int,
-        decision: PlacementDecision,
+        placement: ExecutionPlacement,
+        decision: PlacementDecision | None,
     ) -> WorkerLaunchResult:
-        self.dispatch_calls.append(job_id)
+        self.dispatch_calls.append(job.job_id)
         raise AssertionError("A launch must not occur after the retry limit")
 
     def terminate(self, *, instance_id: str) -> None:

@@ -50,7 +50,8 @@ generation, and complete from its checkpoint.
 
 Status: in progress. Deterministic worker Job manifests and an idempotent,
 identity-validating Kubernetes Job launcher are implemented and covered by unit
-tests; control-plane dispatch wiring and reconciliation remain.
+tests. Kubernetes execution mode now uses operational placement and records the
+Kubernetes Job identity; reconciliation remains.
 
 - Implement a Kubernetes Job adapter behind the worker-dispatch port.
 - Add deterministic Job manifests for Spot and On-Demand placement.

@@ -4,6 +4,8 @@ from typing import Literal, Protocol
 from cassian.controller.ec2_launcher import Ec2WorkerLauncher, WorkerLaunchResult
 from cassian.core.config import Settings
 from cassian.domain.models import ExecutionPlacement, JobView
+from cassian.infra.kubernetes_jobs import KubernetesJobManifestBuilder
+from cassian.infra.kubernetes_launcher import KubernetesJobLauncher
 from cassian.placement.catalog import get_spot_pool_profiles
 from cassian.placement.cost_model import (
     estimate_on_demand_job_cost,
@@ -24,8 +26,9 @@ from cassian.placement.strategies import get_strategy
 
 @dataclass(frozen=True, slots=True)
 class PlacementSelection:
-    decision: PlacementDecision
-    source: Literal["strategy", "instance_type_override"]
+    placement: ExecutionPlacement
+    source: Literal["operational_policy", "strategy", "instance_type_override"]
+    decision: PlacementDecision | None = None
 
 
 class WorkerDispatchPort(Protocol):
@@ -34,9 +37,10 @@ class WorkerDispatchPort(Protocol):
     def dispatch(
         self,
         *,
-        job_id: str,
+        job: JobView,
         worker_generation: int,
-        decision: PlacementDecision,
+        placement: ExecutionPlacement,
+        decision: PlacementDecision | None,
     ) -> WorkerLaunchResult | None: ...
 
     def terminate(self, *, instance_id: str) -> None: ...
@@ -47,11 +51,21 @@ class WorkerDispatcher:
         self,
         settings: Settings,
         ec2_launcher: Ec2WorkerLauncher | None = None,
+        kubernetes_manifest_builder: KubernetesJobManifestBuilder | None = None,
+        kubernetes_job_launcher: KubernetesJobLauncher | None = None,
     ) -> None:
         self.settings = settings
         self.ec2_launcher = ec2_launcher
+        self.kubernetes_manifest_builder = kubernetes_manifest_builder
+        self.kubernetes_job_launcher = kubernetes_job_launcher
 
     def select_placement(self, *, job: JobView) -> PlacementSelection:
+        if self.settings.worker_execution_mode == "kubernetes":
+            return PlacementSelection(
+                placement=job.next_execution_placement(),
+                source="operational_policy",
+            )
+
         if not self.settings.aws_region:
             raise ValueError("AWS_REGION is required for placement selection")
 
@@ -78,6 +92,7 @@ class WorkerDispatcher:
 
         if self.settings.ec2_worker_instance_type_override is None:
             return PlacementSelection(
+                placement=job.next_execution_placement(),
                 decision=decision,
                 source="strategy",
             )
@@ -87,6 +102,7 @@ class WorkerDispatcher:
             workload=workload,
         )
         return PlacementSelection(
+            placement=job.next_execution_placement(),
             decision=self._build_override_decision(
                 strategy_name=strategy_name,
                 profile=override_profile,
@@ -99,9 +115,10 @@ class WorkerDispatcher:
     def dispatch(
         self,
         *,
-        job_id: str,
+        job: JobView,
         worker_generation: int,
-        decision: PlacementDecision,
+        placement: ExecutionPlacement,
+        decision: PlacementDecision | None,
     ) -> WorkerLaunchResult | None:
         if self.settings.worker_execution_mode == "local":
             return None
@@ -109,13 +126,33 @@ class WorkerDispatcher:
         if self.settings.worker_execution_mode == "ec2":
             if self.ec2_launcher is None:
                 raise ValueError("EC2 launcher is not configured")
+            if decision is None:
+                raise ValueError("EC2 dispatch requires a placement decision")
 
             return self.ec2_launcher.launch_worker(
-                job_id=job_id,
+                job_id=job.job_id,
                 worker_generation=worker_generation,
                 instance_type=decision.profile.instance_type,
                 market_type=decision.market_type,
                 placement_strategy=decision.strategy,
+            )
+
+        if self.settings.worker_execution_mode == "kubernetes":
+            if self.kubernetes_manifest_builder is None:
+                raise ValueError("Kubernetes manifest builder is not configured")
+            if self.kubernetes_job_launcher is None:
+                raise ValueError("Kubernetes Job launcher is not configured")
+
+            manifest = self.kubernetes_manifest_builder.build(
+                job=job,
+                generation=worker_generation,
+                placement=placement,
+            )
+            launched_job = self.kubernetes_job_launcher.launch(manifest=manifest)
+            return WorkerLaunchResult(
+                instance_id=launched_job.external_id,
+                instance_type="kubernetes-job",
+                market_type=placement.value,
             )
 
         raise ValueError(

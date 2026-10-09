@@ -109,6 +109,29 @@ class AppState:
             attempt.external_id = instance_id
         return self.job_repository.save(job)
 
+    def record_operational_placement(
+        self,
+        job_id: str,
+        *,
+        worker_generation: int,
+        placement: ExecutionPlacement,
+        source: str,
+    ) -> JobView:
+        """Record policy-derived placement without the retired risk catalogue."""
+        job = self._require_worker_generation(job_id, worker_generation)
+        job.placement_strategy = "operational_policy"
+        job.placement_source = source
+        job.placement_instance_type = None
+        job.placement_market_type = placement.value
+        job.placement_expected_total_cost = None
+        job.placement_interruption_probability = None
+        job.worker_hourly_rate = None
+        job.pricing_source = None
+        attempt = self._current_attempt(job)
+        if attempt is not None:
+            attempt.placement = placement
+        return self.job_repository.save(job)
+
     def mark_submission_failed(self, job_id: str) -> JobView:
         job = self._require_job(job_id)
         job.status = JobStatus.SUBMISSION_FAILED

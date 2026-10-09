@@ -84,6 +84,19 @@ class KubernetesJobLauncher:
             )
 
 
+def build_in_cluster_kubernetes_client() -> KubernetesBatchClient:
+    """Build the control-plane Kubernetes client from its pod identity."""
+    try:
+        from kubernetes import client, config
+    except ImportError as exc:  # pragma: no cover - exercised in deployed mode
+        raise RuntimeError(
+            "The kubernetes package is required for Kubernetes execution mode"
+        ) from exc
+
+    config.load_incluster_config()
+    return client.BatchV1Api()
+
+
 def _object_value(value: Any, key: str) -> Any:
     if isinstance(value, Mapping):
         return value.get(key)

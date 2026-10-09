@@ -184,15 +184,24 @@ class JobController:
             max_attempts=self.max_worker_launch_attempts,
         )
         selection = self.worker_dispatcher.select_placement(job=launch_request)
-        placed_job = self.state.record_placement_decision(
-            job_id,
-            worker_generation=launch_request.worker_generation,
-            decision=selection.decision,
-            source=selection.source,
-        )
+        if selection.decision is None:
+            placed_job = self.state.record_operational_placement(
+                job_id,
+                worker_generation=launch_request.worker_generation,
+                placement=selection.placement,
+                source=selection.source,
+            )
+        else:
+            placed_job = self.state.record_placement_decision(
+                job_id,
+                worker_generation=launch_request.worker_generation,
+                decision=selection.decision,
+                source=selection.source,
+            )
         launch = self.worker_dispatcher.dispatch(
-            job_id=job_id,
+            job=placed_job,
             worker_generation=placed_job.worker_generation,
+            placement=selection.placement,
             decision=selection.decision,
         )
 

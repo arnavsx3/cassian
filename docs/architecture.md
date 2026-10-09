@@ -69,6 +69,11 @@ The Job launcher treats a name conflict as successful only after checking the
 existing Job's Cassian identity labels. This makes a repeated control-plane
 request idempotent without silently adopting another workload's Job.
 
+When Kubernetes execution mode is selected, the control plane chooses placement
+directly from the job's operational policy, records the generation-scoped
+attempt, launches the Job, and stores its name/UID as the external identity.
+The older EC2 dispatcher remains available only during the migration.
+
 ### Worker
 
 The worker receives a job ID and generation, loads the job record and latest

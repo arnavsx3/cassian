@@ -3,6 +3,7 @@ import pytest
 from cassian.controller.ec2_launcher import WorkerLaunchResult
 from cassian.controller.job_controller import JobController
 from cassian.controller.worker_dispatcher import PlacementSelection
+from cassian.domain.models import ExecutionPlacement
 from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.placement.models import (
@@ -41,6 +42,7 @@ class StubWorkerDispatcher:
             ),
         )
         return PlacementSelection(
+            placement=ExecutionPlacement.SPOT,
             decision=decision,
             source="strategy",
         )
@@ -48,10 +50,13 @@ class StubWorkerDispatcher:
     def dispatch(
         self,
         *,
-        job_id: str,
+        job,
         worker_generation: int,
-        decision: PlacementDecision,
+        placement: ExecutionPlacement,
+        decision: PlacementDecision | None,
     ) -> WorkerLaunchResult:
+        assert placement == ExecutionPlacement.SPOT
+        assert decision is not None
         self.dispatched_decisions.append(decision)
         return WorkerLaunchResult(
             instance_id="i-1234567890abcdef0",
@@ -119,6 +124,66 @@ async def test_controller_persists_placement_before_ec2_launch(tmp_path) -> None
     assert job.placement_expected_total_cost == 0.68
     assert job.placement_interruption_probability == 0.05
     assert dispatcher.dispatched_decisions[0].profile.instance_type == "c6i.large"
+
+
+class KubernetesDispatcherStub:
+    def __init__(self) -> None:
+        self.dispatched: list[tuple[ExecutionPlacement, int]] = []
+
+    def select_placement(self, *, job) -> PlacementSelection:
+        return PlacementSelection(
+            placement=job.next_execution_placement(),
+            source="operational_policy",
+        )
+
+    def dispatch(
+        self,
+        *,
+        job,
+        worker_generation: int,
+        placement: ExecutionPlacement,
+        decision: PlacementDecision | None,
+    ) -> WorkerLaunchResult:
+        assert decision is None
+        self.dispatched.append((placement, worker_generation))
+        return WorkerLaunchResult(
+            instance_id="cassian-worker-job-abcd1234-1/cluster-uid",
+            instance_type="kubernetes-job",
+            market_type=placement.value,
+        )
+
+    def terminate(self, *, instance_id: str) -> None:
+        return None
+
+
+@pytest.mark.asyncio
+async def test_controller_records_kubernetes_external_identity_and_policy_placement(
+    tmp_path,
+) -> None:
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
+    dispatcher = KubernetesDispatcherStub()
+    controller = JobController(
+        state=AppState(job_repository=job_repository),
+        job_queue=InMemoryJobQueue(),
+        worker_dispatcher=dispatcher,
+        enqueue_jobs=False,
+    )
+
+    job = await controller.submit_job(
+        total_records=100_000,
+        chunk_size=50_000,
+        required_vcpus=2,
+        required_memory_gib=4.0,
+        estimated_runtime_hours=6.0,
+        checkpoint_interval_hours=0.5,
+    )
+
+    assert dispatcher.dispatched == [(ExecutionPlacement.SPOT, 1)]
+    assert job.attempts[0].placement == ExecutionPlacement.SPOT
+    assert job.attempts[0].external_id == "cassian-worker-job-abcd1234-1/cluster-uid"
+    assert job.placement_strategy == "operational_policy"
+    assert job.placement_source == "operational_policy"
+    assert job.worker_instance_type == "kubernetes-job"
 
 
 @pytest.mark.asyncio

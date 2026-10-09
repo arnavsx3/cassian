@@ -7,6 +7,11 @@ from cassian.core.aws import build_sqs_client
 from cassian.core.config import Settings, get_settings
 from cassian.infra.checkpoints import build_checkpoint_store
 from cassian.infra.job_repositories import build_job_repository
+from cassian.infra.kubernetes_jobs import KubernetesJobManifestBuilder
+from cassian.infra.kubernetes_launcher import (
+    KubernetesJobLauncher,
+    build_in_cluster_kubernetes_client,
+)
 from cassian.infra.queueing import InMemoryJobQueue, JobQueue, SqsJobQueue
 from cassian.services.checkpoint_store import CheckpointStore
 from cassian.services.job_repository import JobRepository
@@ -67,11 +72,22 @@ def build_runtime(
         checkpoint_store=checkpoint_store,
     )
 
+    kubernetes_job_launcher = (
+        KubernetesJobLauncher(build_in_cluster_kubernetes_client())
+        if settings.worker_execution_mode == "kubernetes"
+        else None
+    )
     worker_dispatcher = WorkerDispatcher(
         settings=settings,
         ec2_launcher=Ec2WorkerLauncher(settings)
         if settings.worker_execution_mode == "ec2"
         else None,
+        kubernetes_manifest_builder=(
+            KubernetesJobManifestBuilder(settings)
+            if settings.worker_execution_mode == "kubernetes"
+            else None
+        ),
+        kubernetes_job_launcher=kubernetes_job_launcher,
     )
 
     job_controller = JobController(
