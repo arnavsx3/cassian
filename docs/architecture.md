@@ -19,6 +19,8 @@ job status, and exposes Prometheus metrics. A reconciler in the control-plane
 deployment observes incomplete attempts and creates replacement Kubernetes Jobs.
 
 The API never performs batch work in-process in production.
+Its container includes the Kubernetes client; the separate worker image does
+not, because workers only use DynamoDB and S3 through their IRSA role.
 
 ### DynamoDB job repository
 

@@ -11,12 +11,12 @@ dependencies = [
     "boto3>=1.40.21",
     "fastapi>=0.141.1",
     "httpx>=0.28.1",
-    "kubernetes>=33.1.0",
     "pydantic-settings>=2.15.0",
     "uvicorn>=0.52.4",
 ]
 
 [project.optional-dependencies]
+control-plane = ["kubernetes>=33.1.0"]
 legacy-dashboard = ["streamlit>=1.63.0"]
 
 [project.scripts]
