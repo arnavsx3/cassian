@@ -17,6 +17,20 @@
         }
       }
     },
+    "controller": {
+      "type": "object",
+      "required": ["image", "serviceAccount"],
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    },
     "aws": {
       "type": "object",
       "required": ["region", "dynamodbJobTable", "checkpointBucket"],
