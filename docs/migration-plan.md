@@ -86,6 +86,9 @@ cluster.
 Status: in progress. The repository now has pinned GitHub Actions workflows for
 verification and an OIDC-gated ECR/Helm delivery flow. Cloud resources and IAM
 trust relationships remain environment-owned prerequisites.
+The EKS demo cluster and its separate Spot/On-Demand managed node groups are
+active; its exact configuration and outstanding resources are recorded in
+[AWS demo environment](aws-demo-environment.md).
 
 - Provision EKS, Spot and On-Demand managed node groups, DynamoDB, S3, ECR, OIDC,
   and least-privilege IRSA roles.

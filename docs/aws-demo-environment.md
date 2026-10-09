@@ -1,0 +1,95 @@
+# AWS demo environment
+
+This is the actual manually provisioned EKS environment for the Cassian demo.
+It is a configuration record, not a production baseline. Items marked pending
+have not yet been configured.
+
+## Cluster
+
+| Setting | Selected value |
+| --- | --- |
+| AWS Region | `us-east-1` |
+| Cluster name | `cassian-demo` |
+| Provisioning mode | EKS custom configuration; EKS Auto Mode disabled |
+| Kubernetes version | `1.36` with Standard support |
+| Cluster access | EKS API authentication; bootstrap administrator enabled |
+| IP family | IPv4 |
+| Endpoint access | Public and private |
+| Control-plane egress | AWS managed |
+| Control-plane scaling | Standard tier; custom configuration disabled |
+| Envelope encryption | AWS-owned key |
+| ARC zonal shift | Disabled |
+| Deletion protection | Disabled for this disposable demo environment |
+
+The public endpoint allowlist is temporarily `0.0.0.0/0` because the operator
+uses a changing mobile-hotspot address. Restrict it to a trusted CIDR or use
+private endpoint access with an in-VPC runner before production use.
+
+## Networking
+
+The cluster uses default VPC `vpc-01dd94f667a139e37` and these public subnets:
+
+| Availability Zone | Subnet ID | CIDR |
+| --- | --- | --- |
+| `us-east-1a` | `subnet-00bb3908271f9e406` | `172.31.0.0/20` |
+| `us-east-1b` | `subnet-03566638b7bf9553a` | `172.31.80.0/20` |
+| `us-east-1c` | `subnet-0ee0da60565cf7b09` | `172.31.16.0/20` |
+| `us-east-1d` | `subnet-0b74dbb9f8d32663d` | `172.31.32.0/20` |
+| `us-east-1f` | `subnet-0a83cf8a5851dd635` | `172.31.64.0/20` |
+
+Each subnet must retain automatic public IPv4 assignment and an Internet
+Gateway route. The initial node group failed with `ImagePullBackOff` until the
+node role received private ECR pull permission; CNI `NotReady` was only the
+downstream symptom.
+
+## EKS add-ons and logs
+
+| Component | Configuration |
+| --- | --- |
+| Amazon VPC CNI | `v1.22.4-eksbuild.3` |
+| CoreDNS | `v1.14.7-eksbuild.10` |
+| kube-proxy | `v1.36.0-eksbuild.25` |
+| Amazon Managed Prometheus | Not enabled; Cassian uses a Helm-installed stack |
+| CloudWatch Observability add-on | Not enabled |
+| Network monitoring | Disabled |
+| Control-plane logs | API, Audit, Authenticator, Controller manager, Scheduler enabled |
+
+## Node IAM role
+
+Both node groups use `CassianEKSNodeRole`. It must retain:
+
+- `AmazonEKSWorkerNodePolicy`
+- `AmazonEC2ContainerRegistryPullOnly`
+- `AmazonEKS_CNI_Policy`
+
+`AmazonEC2ContainerRegistryPullOnly` lets nodes obtain an ECR authorization
+token and pull the VPC CNI and kube-proxy images. Public-ECR read permission is
+not required for Cassian.
+
+## Managed node groups
+
+| Node group | Capacity | Instance type | Disk | Desired / min / max | Label | Taint |
+| --- | --- | --- | --- | --- | --- | --- |
+| `cassian-on-demand` | On-Demand | `m7i-flex.large` | 20 GiB | 1 / 1 / 2 | `cassian.io/capacity=on-demand` | None |
+| `cassian-spot` | Spot | `m7i-flex.large` | 20 GiB | 1 / 0 / 2 | `cassian.io/capacity=spot` | `cassian.io/spot=true:NoSchedule` |
+
+Both use the Amazon Linux 2023 x86_64 standard EKS AMI, the five subnets above,
+no SSH remote access, no warm pool, default update strategy, and node auto
+repair disabled. The Spot taint keeps API/controller pods on On-Demand capacity;
+Cassian worker Jobs tolerate it only for Spot attempts.
+
+## Still pending
+
+1. Create DynamoDB job table with String partition key `job_id`.
+2. Create private encrypted S3 checkpoint bucket with public access blocked.
+3. Create private ECR repositories `cassian-api` and `cassian-worker`.
+4. Associate EKS OIDC and create least-privilege IRSA roles for `cassian-api`,
+   `cassian-controller`, and `cassian-worker`.
+5. Install AWS Node Termination Handler, Prometheus, and Grafana.
+6. Prepare Helm values with real resource names, IRSA role ARNs, and actual
+   Spot/On-Demand node hourly rates.
+7. Configure the GitHub OIDC deploy role and repository variables in
+   [Delivery pipeline](delivery.md).
+
+See [Monitoring setup](monitoring.md) and [EKS recovery demonstration](demo.md)
+for deployment and final proof.
