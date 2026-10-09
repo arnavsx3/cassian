@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from cassian.domain.models import FleetOverview
 from cassian.services.observability import build_fleet_overview
@@ -35,3 +35,12 @@ async def runtime_config(request: Request) -> dict[str, str | bool]:
 async def fleet_overview(request: Request) -> FleetOverview:
     controller = request.app.state.job_controller
     return build_fleet_overview(controller.list_jobs())
+
+
+@router.get("/metrics", include_in_schema=False)
+async def prometheus_metrics(request: Request) -> Response:
+    controller = request.app.state.job_controller
+    payload, media_type = request.app.state.prometheus_metrics.render(
+        controller.list_jobs()
+    )
+    return Response(content=payload, media_type=media_type)

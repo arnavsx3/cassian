@@ -99,7 +99,9 @@ generation.
 
 ### Observability
 
-The API exposes low-cardinality Prometheus metrics. Grafana has three dashboards:
+The API exposes low-cardinality Prometheus metrics at `/system/metrics`, derived
+from persisted job state and never labelled with job IDs. The Helm API Service is
+annotated for Prometheus discovery. Grafana has three dashboards:
 
 - Reliability: completion rate, failures, retries, and p50/p95 duration.
 - Recovery: interruptions, checkpoint freshness, recovery success, and p95

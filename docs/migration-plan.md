@@ -67,7 +67,9 @@ Exit condition: a local Kubernetes cluster demonstrates termination and recovery
 Status: in progress. The chart packages separate API and reconciler deployments
 with IRSA-ready service accounts and namespace-scoped Job RBAC. Worker
 placement configuration is passed to the deterministic Job builder through
-values. Monitoring and environment-specific values are follow-up slices.
+values. The API exposes low-cardinality Prometheus state metrics and supports
+annotation-based Prometheus discovery. Environment-specific values are a
+follow-up slice.
 
 - Create a Helm chart for the API, reconciler, service accounts, RBAC, Jobs,
   Prometheus scrape configuration, and Grafana dashboards.

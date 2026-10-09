@@ -65,6 +65,30 @@ async def test_runtime_endpoint(tmp_path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_metrics_endpoint_exposes_low_cardinality_job_metrics(tmp_path) -> None:
+    app = create_app(
+        settings=Settings(
+            queue_backend="memory",
+            checkpoint_backend="filesystem",
+            embedded_worker_enabled=False,
+            worker_execution_mode="local",
+        ),
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs"),
+        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        job_queue=InMemoryJobQueue(),
+    )
+
+    async with LifespanManager(app):
+        transport = ASGITransport(app=app)
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.get("/system/metrics")
+
+    assert response.status_code == 200
+    assert "cassian_jobs_by_status" in response.text
+    assert "cassian_spot_interruptions" in response.text
+
+
+@pytest.mark.asyncio
 async def test_job_flows_to_completion(tmp_path) -> None:
     app = create_app(
         settings=Settings(

@@ -51,6 +51,10 @@ service:
   type: ClusterIP
   port: 8000
 
+monitoring:
+  prometheusScrape:
+    enabled: true
+
 aws:
   region: ap-south-1
   dynamodbJobTable: REPLACE_WITH_DYNAMODB_TABLE

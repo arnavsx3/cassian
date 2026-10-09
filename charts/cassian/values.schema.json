@@ -69,6 +69,17 @@
         "onDemandNodeSelector": {"type": "object"},
         "terminationGracePeriodSeconds": {"type": "integer", "minimum": 1}
       }
+    },
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "prometheusScrape": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"}
+          }
+        }
+      }
     }
   }
 }

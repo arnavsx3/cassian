@@ -10,6 +10,7 @@ from cassian.infra.queueing import JobQueue
 from cassian.runtime import build_runtime
 from cassian.services.checkpoint_store import CheckpointStore
 from cassian.services.job_repository import JobRepository
+from cassian.services.prometheus_metrics import CassianPrometheusMetrics
 
 
 def create_app(
@@ -50,6 +51,7 @@ def create_app(
     app.state.job_state = runtime.job_state
     app.state.job_queue = runtime.job_queue
     app.state.job_controller = runtime.job_controller
+    app.state.prometheus_metrics = CassianPrometheusMetrics()
 
     app.include_router(health_router)
     app.include_router(system_router)
