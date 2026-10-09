@@ -101,8 +101,9 @@ provider, so no AWS access keys are placed in Pods.
 
 The deployable account overlay is
 [`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It
-pins the API/controller and worker images to their ECR digests, built from
-commit `1d0a852`.
+pins the API/controller and worker images to their ECR digests. The current
+worker image is built from commit `faf8e9b`, which records a SIGTERM-triggered
+checkpoint as an interrupted attempt before Kubernetes evicts the Pod.
 
 ## Remaining setup
 

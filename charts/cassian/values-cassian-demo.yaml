@@ -38,4 +38,4 @@ aws:
   checkpointBucket: cassian-checkpoints-161012475209-us-east-1
 
 kubernetes:
-  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:36a4e729232a1e40416f097e51a656d19effd2c3afab5a783183c4daa0339632
+  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:ea25cf967b9583b7aad09ace023e0a4ea4e78d92450d461edf21c58eea296387
