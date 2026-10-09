@@ -6,7 +6,7 @@ from httpx import ASGITransport, AsyncClient
 
 from cassian.app import create_app
 from cassian.core.config import Settings
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 
 
@@ -19,7 +19,7 @@ async def test_health(tmp_path) -> None:
             embedded_worker_enabled=True,
             worker_execution_mode="local",
         ),
-        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs"),
         job_queue=InMemoryJobQueue(),
     )
 
@@ -41,7 +41,7 @@ async def test_runtime_endpoint(tmp_path) -> None:
             embedded_worker_enabled=False,
             worker_execution_mode="local",
         ),
-        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs"),
         job_queue=InMemoryJobQueue(),
     )
 
@@ -52,6 +52,7 @@ async def test_runtime_endpoint(tmp_path) -> None:
 
     assert response.status_code == 200
     assert response.json() == {
+        "job_backend": "filesystem",
         "queue_backend": "memory",
         "checkpoint_backend": "filesystem",
         "embedded_worker_enabled": False,
@@ -69,7 +70,7 @@ async def test_job_flows_to_completion(tmp_path) -> None:
             embedded_worker_enabled=True,
             worker_execution_mode="local",
         ),
-        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs"),
         job_queue=InMemoryJobQueue(),
     )
 
@@ -106,7 +107,7 @@ async def test_job_accepts_execution_policy(tmp_path) -> None:
             embedded_worker_enabled=False,
             worker_execution_mode="local",
         ),
-        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs"),
         job_queue=InMemoryJobQueue(),
     )
 

@@ -3,7 +3,7 @@ import pytest
 from cassian.controller.ec2_launcher import WorkerLaunchResult
 from cassian.controller.job_controller import JobController
 from cassian.controller.worker_dispatcher import PlacementSelection
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.placement.models import (
     CostEstimate,
@@ -65,10 +65,10 @@ class StubWorkerDispatcher:
 
 @pytest.mark.asyncio
 async def test_controller_submits_and_marks_job_queued(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
     job_queue = InMemoryJobQueue()
     controller = JobController(
-        state=AppState(checkpoint_store=checkpoint_store),
+        state=AppState(job_repository=job_repository),
         job_queue=job_queue,
     )
 
@@ -82,17 +82,17 @@ async def test_controller_submits_and_marks_job_queued(tmp_path) -> None:
     )
 
     assert job.status == "QUEUED"
-    stored_job = checkpoint_store.load_job(job.job_id)
+    stored_job = job_repository.get(job.job_id)
     assert stored_job is not None
     assert stored_job.status == "QUEUED"
 
 
 @pytest.mark.asyncio
 async def test_controller_persists_placement_before_ec2_launch(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
     dispatcher = StubWorkerDispatcher()
     controller = JobController(
-        state=AppState(checkpoint_store=checkpoint_store),
+        state=AppState(job_repository=job_repository),
         job_queue=InMemoryJobQueue(),
         worker_dispatcher=dispatcher,
         enqueue_jobs=False,
@@ -123,18 +123,18 @@ async def test_controller_persists_placement_before_ec2_launch(tmp_path) -> None
 
 @pytest.mark.asyncio
 async def test_controller_requeues_recoverable_jobs_for_memory_queue(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
-    state = AppState(checkpoint_store=checkpoint_store)
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
+    state = AppState(job_repository=job_repository)
 
     job = state.create_job(total_records=150_000, chunk_size=50_000)
     job.processed_records = 50_000
     job.last_checkpoint_records = 50_000
     job.progress_percent = 33.33
-    checkpoint_store.save_job(job)
+    job_repository.save(job)
 
     job_queue = InMemoryJobQueue()
     controller = JobController(
-        state=AppState(checkpoint_store=checkpoint_store),
+        state=AppState(job_repository=job_repository),
         job_queue=job_queue,
     )
 

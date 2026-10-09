@@ -5,7 +5,7 @@ import pytest
 from cassian.controller.ec2_launcher import WorkerLaunchResult
 from cassian.controller.job_controller import JobController
 from cassian.controller.worker_dispatcher import PlacementSelection
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.placement.models import (
     CostEstimate,
@@ -63,7 +63,7 @@ class NoLaunchDispatcher:
 
 def test_abandoned_job_fences_its_previous_worker(tmp_path) -> None:
     state = AppState(
-        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints")
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs")
     )
     job = state.create_job(total_records=100_000, chunk_size=50_000)
     state.mark_queued(job.job_id)
@@ -86,7 +86,7 @@ def test_abandoned_job_fences_its_previous_worker(tmp_path) -> None:
 async def test_stale_job_is_failed_after_launch_attempt_limit(tmp_path) -> None:
     now = datetime(2026, 1, 1, tzinfo=UTC)
     state = AppState(
-        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints")
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs")
     )
     dispatcher = NoLaunchDispatcher()
 

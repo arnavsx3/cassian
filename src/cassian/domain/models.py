@@ -107,6 +107,7 @@ class JobView(BaseModel):
     placement_interruption_probability: float | None = None
     failure_reason: str | None = None
     failed_at: datetime | None = None
+    storage_version: int = Field(default=0, exclude=True)
     storage_etag: str | None = Field(default=None, exclude=True)
 
     @classmethod

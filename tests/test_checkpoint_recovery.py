@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from cassian.domain.models import JobStatus
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.services.job_state import AppState
 from cassian.workers.local_worker import LocalWorker
@@ -11,9 +11,9 @@ from cassian.workers.local_worker import LocalWorker
 
 @pytest.mark.asyncio
 async def test_job_recovers_from_latest_checkpoint(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path)
+    job_repository = FileJobRepository(base_path=tmp_path)
     first_queue = InMemoryJobQueue()
-    first_state = AppState(checkpoint_store=checkpoint_store)
+    first_state = AppState(job_repository=job_repository)
     first_worker = LocalWorker(
         state=first_state,
         job_queue=first_queue,
@@ -28,7 +28,7 @@ async def test_job_recovers_from_latest_checkpoint(tmp_path) -> None:
     await asyncio.sleep(0.1)
     await first_worker.stop()
 
-    checkpointed_job = checkpoint_store.load_job(job.job_id)
+    checkpointed_job = job_repository.get(job.job_id)
     assert checkpointed_job is not None
     assert checkpointed_job.processed_records == 50_000
     assert checkpointed_job.last_checkpoint_records == 50_000
@@ -36,7 +36,7 @@ async def test_job_recovers_from_latest_checkpoint(tmp_path) -> None:
     assert checkpointed_job.result_checksum > 0
 
     recovered_queue = InMemoryJobQueue()
-    recovered_state = AppState(checkpoint_store=checkpoint_store)
+    recovered_state = AppState(job_repository=job_repository)
 
     for job_id in recovered_state.restore_incomplete_jobs(
         requeue_submitting_only=False

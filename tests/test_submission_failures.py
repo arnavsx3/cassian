@@ -6,7 +6,7 @@ from httpx import ASGITransport, AsyncClient
 
 from cassian.app import create_app
 from cassian.domain.models import JobStatus
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 
 
 class FailingJobQueue:
@@ -22,9 +22,9 @@ class FailingJobQueue:
 
 @pytest.mark.asyncio
 async def test_failed_submission_marks_job_as_submission_failed(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
     app = create_app(
-        checkpoint_store=checkpoint_store,
+        job_repository=job_repository,
         job_queue=FailingJobQueue(),
     )
 
@@ -38,7 +38,7 @@ async def test_failed_submission_marks_job_as_submission_failed(tmp_path) -> Non
 
     assert response.status_code == 503
 
-    jobs = checkpoint_store.load_all_jobs()
+    jobs = job_repository.list()
     assert len(jobs) == 1
     assert jobs[0].status == JobStatus.SUBMISSION_FAILED
     assert jobs[0].processed_records == 0

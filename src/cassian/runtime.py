@@ -5,8 +5,9 @@ from cassian.controller.job_controller import JobController
 from cassian.controller.worker_dispatcher import WorkerDispatcher
 from cassian.core.aws import build_sqs_client
 from cassian.core.config import Settings, get_settings
-from cassian.infra.checkpoints import CheckpointStore, build_checkpoint_store
+from cassian.infra.job_repositories import build_job_repository
 from cassian.infra.queueing import InMemoryJobQueue, JobQueue, SqsJobQueue
+from cassian.services.job_repository import JobRepository
 from cassian.services.job_state import AppState
 from cassian.workers.interruption import ImdsSpotInterruptionMonitor
 from cassian.workers.local_worker import LocalWorker
@@ -15,7 +16,7 @@ from cassian.workers.local_worker import LocalWorker
 @dataclass(slots=True)
 class AppRuntime:
     settings: Settings
-    checkpoint_store: CheckpointStore
+    job_repository: JobRepository
     job_queue: JobQueue
     job_state: AppState
     job_controller: JobController
@@ -40,14 +41,14 @@ def build_job_queue(settings: Settings) -> JobQueue:
 
 def build_runtime(
     settings: Settings | None = None,
-    checkpoint_store: CheckpointStore | None = None,
+    job_repository: JobRepository | None = None,
     job_queue: JobQueue | None = None,
 ) -> AppRuntime:
     settings = settings or get_settings()
-    checkpoint_store = checkpoint_store or build_checkpoint_store(settings)
+    job_repository = job_repository or build_job_repository(settings)
     job_queue = job_queue or build_job_queue(settings)
 
-    job_state = AppState(checkpoint_store=checkpoint_store)
+    job_state = AppState(job_repository=job_repository)
 
     worker_dispatcher = WorkerDispatcher(
         settings=settings,
@@ -88,7 +89,7 @@ def build_runtime(
 
     return AppRuntime(
         settings=settings,
-        checkpoint_store=checkpoint_store,
+        job_repository=job_repository,
         job_queue=job_queue,
         job_state=job_state,
         job_controller=job_controller,

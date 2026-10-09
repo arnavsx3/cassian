@@ -139,6 +139,8 @@ class Ec2WorkerLauncher:
             "CASSIAN_WORKER_ARTIFACT_S3_URI": artifact_s3_uri,
             "AWS_REGION": self.settings.aws_region or "",
             "AWS_DEFAULT_REGION": self.settings.aws_region or "",
+            "JOB_BACKEND": self.settings.job_backend,
+            "DYNAMODB_JOB_TABLE": self.settings.dynamodb_job_table or "",
             "CHECKPOINT_BACKEND": self.settings.checkpoint_backend,
             "QUEUE_BACKEND": self.settings.queue_backend,
             "S3_CHECKPOINT_BUCKET": self.settings.s3_checkpoint_bucket or "",

@@ -1,7 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
 from cassian.domain.models import ExecutionPolicy, JobStatus, JobView
-from cassian.infra.checkpoints import CheckpointStore, FileCheckpointStore
 from cassian.placement.models import PlacementDecision, WorkerMarketType
 from cassian.services.job_repository import JobRepository
 from cassian.workloads.processor import WorkloadProcessor
@@ -20,11 +19,10 @@ class WorkerLaunchLimitExceeded(RuntimeError):
 class AppState:
     def __init__(
         self,
-        checkpoint_store: CheckpointStore | None = None,
+        job_repository: JobRepository,
         workload_processor: WorkloadProcessor | None = None,
     ) -> None:
-        checkpoint_store = checkpoint_store or FileCheckpointStore()
-        self.job_repository = JobRepository(checkpoint_store=checkpoint_store)
+        self.job_repository = job_repository
         self.workload_processor = workload_processor or WorkloadProcessor()
 
     def create_job(

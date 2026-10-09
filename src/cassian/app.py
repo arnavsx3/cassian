@@ -6,19 +6,19 @@ from cassian.api.routes.health import router as health_router
 from cassian.api.routes.jobs import router as jobs_router
 from cassian.api.routes.system import router as system_router
 from cassian.core.config import Settings
-from cassian.infra.checkpoints import CheckpointStore
 from cassian.infra.queueing import JobQueue
 from cassian.runtime import build_runtime
+from cassian.services.job_repository import JobRepository
 
 
 def create_app(
     settings: Settings | None = None,
-    checkpoint_store: CheckpointStore | None = None,
+    job_repository: JobRepository | None = None,
     job_queue: JobQueue | None = None,
 ) -> FastAPI:
     runtime = build_runtime(
         settings=settings,
-        checkpoint_store=checkpoint_store,
+        job_repository=job_repository,
         job_queue=job_queue,
     )
 

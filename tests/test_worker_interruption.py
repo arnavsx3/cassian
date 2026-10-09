@@ -1,7 +1,7 @@
 import pytest
 
 from cassian.domain.models import JobStatus
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.services.job_state import AppState
 from cassian.workers.interruption import SpotInterruptionNotice
@@ -18,8 +18,8 @@ class InterruptingMonitor:
 
 @pytest.mark.asyncio
 async def test_worker_persists_interruption_before_stopping(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
-    state = AppState(checkpoint_store=checkpoint_store)
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
+    state = AppState(job_repository=job_repository)
 
     job = state.create_job(
         total_records=100_000,

@@ -13,6 +13,10 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    job_backend: Literal["filesystem", "dynamodb"] = "filesystem"
+    job_state_dir: Path = Path("data/jobs")
+    dynamodb_job_table: str | None = None
+
     checkpoint_backend: Literal["filesystem", "s3"] = "filesystem"
     checkpoint_dir: Path = Path("data/checkpoints")
     aws_region: str | None = None
@@ -49,7 +53,8 @@ class Settings(BaseSettings):
     @property
     def aws_enabled(self) -> bool:
         return (
-            self.queue_backend == "sqs"
+            self.job_backend == "dynamodb"
+            or self.queue_backend == "sqs"
             or self.checkpoint_backend == "s3"
             or self.worker_execution_mode == "ec2"
         )

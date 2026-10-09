@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from cassian.infra.checkpoints import FileCheckpointStore
+from cassian.infra.job_repositories import FileJobRepository
 from cassian.placement.models import (
     CostEstimate,
     PlacementDecision,
@@ -14,8 +14,8 @@ from cassian.services.job_state import AppState
 
 
 def test_completed_job_records_observed_spot_worker_cost(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
-    state = AppState(checkpoint_store=checkpoint_store)
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
+    state = AppState(job_repository=job_repository)
 
     job = state.create_job(total_records=50_000, chunk_size=50_000)
     state.mark_queued(job.job_id)
@@ -53,7 +53,7 @@ def test_completed_job_records_observed_spot_worker_cost(tmp_path) -> None:
     assert running_job is not None
     running_job.worker_started_at = started_at
     running_job.worker_heartbeat_at = started_at + timedelta(seconds=120)
-    checkpoint_store.save_job(running_job)
+    job_repository.save(running_job)
 
     completed_job = state.advance_job(
         job.job_id,
@@ -68,8 +68,8 @@ def test_completed_job_records_observed_spot_worker_cost(tmp_path) -> None:
 
 
 def test_recovery_accounts_each_worker_generation_once(tmp_path) -> None:
-    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
-    state = AppState(checkpoint_store=checkpoint_store)
+    job_repository = FileJobRepository(base_path=tmp_path / "jobs")
+    state = AppState(job_repository=job_repository)
 
     job = state.create_job(total_records=100_000, chunk_size=50_000)
     state.mark_queued(job.job_id)
@@ -80,7 +80,7 @@ def test_recovery_accounts_each_worker_generation_once(tmp_path) -> None:
     job.worker_hourly_rate = 0.036
     job.worker_started_at = datetime(2026, 9, 9, tzinfo=UTC)
     job.worker_heartbeat_at = job.worker_started_at + timedelta(seconds=300)
-    checkpoint_store.save_job(job)
+    job_repository.save(job)
 
     recovered_job = state.begin_recovery(
         job.job_id,

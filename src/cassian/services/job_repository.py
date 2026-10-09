@@ -1,19 +1,21 @@
+from typing import Protocol
+
 from cassian.domain.models import JobView
-from cassian.infra.checkpoints import CheckpointStore
 
 
-class JobRepository:
-    def __init__(self, checkpoint_store: CheckpointStore) -> None:
-        self.checkpoint_store = checkpoint_store
+class JobRepositoryConflictError(RuntimeError):
+    """Raised when a concurrent writer has already changed a job."""
 
-    def create(self, job: JobView) -> JobView:
-        return self.checkpoint_store.save_job(job)
 
-    def save(self, job: JobView) -> JobView:
-        return self.checkpoint_store.save_job(job)
+class JobAlreadyExistsError(RuntimeError):
+    """Raised when a job ID is created more than once."""
 
-    def get(self, job_id: str) -> JobView | None:
-        return self.checkpoint_store.load_job(job_id)
 
-    def list(self) -> list[JobView]:
-        return self.checkpoint_store.load_all_jobs()
+class JobRepository(Protocol):
+    def create(self, job: JobView) -> JobView: ...
+
+    def save(self, job: JobView) -> JobView: ...
+
+    def get(self, job_id: str) -> JobView | None: ...
+
+    def list(self) -> list[JobView]: ...
