@@ -46,6 +46,7 @@ class LocalWorker:
         job_id: str,
         *,
         worker_generation: int | None = None,
+        shutdown_event: asyncio.Event | None = None,
     ) -> None:
         next_interruption_check = 0.0
 
@@ -56,6 +57,13 @@ class LocalWorker:
             )
 
             while True:
+                if shutdown_event is not None and shutdown_event.is_set():
+                    logger.info(
+                        "Termination requested for job %s; preserving checkpoint",
+                        job_id,
+                    )
+                    return
+
                 if (
                     worker_generation is not None
                     and self.interruption_monitor is not None
@@ -89,6 +97,13 @@ class LocalWorker:
                 )
 
                 if job.status == JobStatus.COMPLETED:
+                    return
+
+                if shutdown_event is not None and shutdown_event.is_set():
+                    logger.info(
+                        "Termination requested for job %s after checkpoint",
+                        job_id,
+                    )
                     return
 
                 await asyncio.sleep(self.chunk_delay_seconds)

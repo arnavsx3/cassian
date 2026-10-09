@@ -33,6 +33,10 @@ payloads and stale-worker writes are rejected by repository tests.
 
 ## Phase 2 — make the worker container-native
 
+Status: in progress. Separate API and worker Dockerfiles plus cooperative SIGTERM
+handling are implemented. Removing EC2 bootstrap, embedded production workers,
+and production filesystem state remains.
+
 - Give API and worker separate Dockerfiles and entrypoints.
 - Replace EC2 metadata interruption polling with SIGTERM handling.
 - Resume the latest accepted S3 checkpoint and publish periodic checkpoints.
