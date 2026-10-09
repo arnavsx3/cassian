@@ -106,12 +106,18 @@ image build produces immutable tags.
 
 ## Remaining setup
 
-1. Add the worker's DynamoDB and S3 inline policy, then verify all three IRSA
-   roles.
-2. Install AWS Node Termination Handler, Prometheus, and Grafana.
+1. Build and push immutable API and worker images to ECR, then deploy the Helm
+   chart using the demo overlay.
+2. Install Prometheus and Grafana.
 3. Set actual Spot/On-Demand hourly rates in the Helm values overlay.
 4. Configure the GitHub OIDC deploy role and repository variables in
    [Delivery pipeline](delivery.md).
+
+AWS Node Termination Handler is intentionally not installed. Both capacity
+pools are EKS managed node groups, for which the upstream handler documents
+that it is unnecessary. EKS handles managed-node-group Spot interruptions;
+Cassian handles the workload-level retry and checkpoint recovery after the
+worker Pod is removed.
 
 See [Monitoring setup](monitoring.md) and [EKS recovery demonstration](demo.md)
 for deployment and final proof.
