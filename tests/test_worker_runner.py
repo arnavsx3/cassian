@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 
+from cassian.infra.checkpoints import FileCheckpointStore
 from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.queueing import InMemoryJobQueue
 from cassian.services.job_state import AppState
@@ -11,12 +12,19 @@ from cassian.workers.local_worker import LocalWorker
 @pytest.mark.asyncio
 async def test_worker_can_process_job_without_shared_app_memory(tmp_path) -> None:
     job_repository = FileJobRepository(base_path=tmp_path / "jobs")
+    checkpoint_store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
 
-    api_state = AppState(job_repository=job_repository)
+    api_state = AppState(
+        job_repository=job_repository,
+        checkpoint_store=checkpoint_store,
+    )
     created_job = api_state.create_job(total_records=100_000, chunk_size=50_000)
     api_state.mark_queued(created_job.job_id)
 
-    worker_state = AppState(job_repository=job_repository)
+    worker_state = AppState(
+        job_repository=job_repository,
+        checkpoint_store=checkpoint_store,
+    )
     job_queue = InMemoryJobQueue()
     await job_queue.enqueue(created_job.job_id)
 
@@ -29,7 +37,10 @@ async def test_worker_can_process_job_without_shared_app_memory(tmp_path) -> Non
 
     final_job = None
     for _ in range(50):
-        reader_state = AppState(job_repository=job_repository)
+        reader_state = AppState(
+            job_repository=job_repository,
+            checkpoint_store=checkpoint_store,
+        )
         final_job = reader_state.get_job(created_job.job_id)
         assert final_job is not None
         if final_job.status == "COMPLETED":

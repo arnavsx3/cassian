@@ -1,11 +1,14 @@
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
 import boto3
+import pytest
 from botocore.response import StreamingBody
 from botocore.stub import Stubber
 
-from cassian.domain.models import JobStatus, JobView
-from cassian.infra.checkpoints import S3CheckpointStore
+from cassian.domain.models import WorkloadCheckpoint
+from cassian.infra.checkpoints import FileCheckpointStore, S3CheckpointStore
+from cassian.services.checkpoint_store import CheckpointConflictError
 
 
 def test_s3_checkpoint_store_round_trip() -> None:
@@ -15,27 +18,19 @@ def test_s3_checkpoint_store_round_trip() -> None:
         prefix="cassian/checkpoints",
         client=client,
     )
-
-    job = JobView(
+    checkpoint = WorkloadCheckpoint(
         job_id="JOB-TEST1234",
-        status=JobStatus.RECOVERING,
-        total_records=150_000,
-        chunk_size=50_000,
-        processed_records=50_000,
-        progress_percent=33.33,
-        last_checkpoint_records=50_000,
-        recovery_count=1,
-        checkpoint_count=1,
+        generation=2,
+        sequence=3,
+        processed_records=150_000,
         result_checksum=123456,
-        worker_instance_id=None,
-        worker_instance_type=None,
-        worker_market_type=None,
-        required_vcpus=2,
-        required_memory_gib=4.0,
-        estimated_runtime_hours=6.0,
-        checkpoint_interval_hours=0.5,
+        created_at=datetime(2026, 10, 9, 12, 0, tzinfo=UTC),
     )
-    payload = job.model_dump_json(indent=2)
+    payload = checkpoint.model_dump_json(indent=2)
+    key = (
+        "cassian/checkpoints/jobs/JOB-TEST1234/generations/2/"
+        "checkpoints/00000003.json"
+    )
 
     with Stubber(client) as stubber:
         stubber.add_response(
@@ -43,7 +38,7 @@ def test_s3_checkpoint_store_round_trip() -> None:
             {"ETag": '"etag-1"'},
             {
                 "Bucket": "cassian-checkpoints",
-                "Key": "cassian/checkpoints/JOB-TEST1234.json",
+                "Key": key,
                 "Body": payload.encode("utf-8"),
                 "ContentType": "application/json",
                 "IfNoneMatch": "*",
@@ -55,17 +50,36 @@ def test_s3_checkpoint_store_round_trip() -> None:
                 "Body": StreamingBody(BytesIO(payload.encode("utf-8")), len(payload)),
                 "ETag": '"etag-1"',
             },
-            {
-                "Bucket": "cassian-checkpoints",
-                "Key": "cassian/checkpoints/JOB-TEST1234.json",
-            },
+            {"Bucket": "cassian-checkpoints", "Key": key},
         )
 
-        stored_job = store.save_job(job)
-        loaded_job = store.load_job(job.job_id)
+        reference = store.save(checkpoint)
+        loaded = store.load(reference.key)
 
-    assert stored_job.storage_etag == '"etag-1"'
-    assert loaded_job is not None
-    assert loaded_job.storage_etag == '"etag-1"'
-    assert loaded_job.job_id == job.job_id
-    assert loaded_job.processed_records == 50_000
+    assert reference.key == key
+    assert reference.etag == '"etag-1"'
+    assert loaded == checkpoint
+
+
+def test_file_checkpoint_save_is_idempotent_but_immutable(tmp_path) -> None:
+    store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
+    checkpoint = WorkloadCheckpoint(
+        job_id="JOB-TEST1234",
+        generation=2,
+        sequence=3,
+        processed_records=150_000,
+        result_checksum=123456,
+        created_at=datetime(2026, 10, 9, 12, 0, tzinfo=UTC),
+    )
+
+    first_reference = store.save(checkpoint)
+    retry_reference = store.save(
+        checkpoint.model_copy(
+            update={"created_at": checkpoint.created_at + timedelta(seconds=1)}
+        )
+    )
+
+    assert retry_reference == first_reference
+
+    with pytest.raises(CheckpointConflictError):
+        store.save(checkpoint.model_copy(update={"result_checksum": 999}))

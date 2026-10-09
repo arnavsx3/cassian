@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from uuid import uuid4
 
@@ -25,6 +25,16 @@ class ExecutionPolicy(str, Enum):
 class ExecutionPlacement(str, Enum):
     SPOT = "spot"
     ON_DEMAND = "on_demand"
+
+
+class WorkloadCheckpoint(BaseModel):
+    schema_version: int = 1
+    job_id: str
+    generation: int = Field(ge=0)
+    sequence: int = Field(gt=0)
+    processed_records: int = Field(ge=0)
+    result_checksum: int = Field(ge=0)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 class JobCreate(BaseModel):
@@ -83,6 +93,8 @@ class JobView(BaseModel):
     recovery_count: int
     checkpoint_count: int
     result_checksum: int
+    latest_checkpoint_key: str | None = None
+    latest_checkpoint_at: datetime | None = None
     worker_instance_id: str | None
     worker_instance_type: str | None
     worker_market_type: str | None
@@ -108,7 +120,6 @@ class JobView(BaseModel):
     failure_reason: str | None = None
     failed_at: datetime | None = None
     storage_version: int = Field(default=0, exclude=True)
-    storage_etag: str | None = Field(default=None, exclude=True)
 
     @classmethod
     def new(

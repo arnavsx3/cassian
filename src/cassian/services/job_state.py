@@ -1,7 +1,16 @@
 from datetime import UTC, datetime, timedelta
 
-from cassian.domain.models import ExecutionPolicy, JobStatus, JobView
+from cassian.domain.models import (
+    ExecutionPolicy,
+    JobStatus,
+    JobView,
+    WorkloadCheckpoint,
+)
 from cassian.placement.models import PlacementDecision, WorkerMarketType
+from cassian.services.checkpoint_store import (
+    CheckpointStore,
+    InMemoryCheckpointStore,
+)
 from cassian.services.job_repository import JobRepository
 from cassian.workloads.processor import WorkloadProcessor
 
@@ -20,9 +29,11 @@ class AppState:
     def __init__(
         self,
         job_repository: JobRepository,
+        checkpoint_store: CheckpointStore | None = None,
         workload_processor: WorkloadProcessor | None = None,
     ) -> None:
         self.job_repository = job_repository
+        self.checkpoint_store = checkpoint_store or InMemoryCheckpointStore()
         self.workload_processor = workload_processor or WorkloadProcessor()
 
     def create_job(
@@ -215,6 +226,7 @@ class AppState:
         worker_generation: int | None = None,
     ) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
+        self._restore_checkpoint(job)
         now = datetime.now(UTC)
         job.status = (
             JobStatus.RUNNING if job.processed_records == 0 else JobStatus.RECOVERING
@@ -231,12 +243,43 @@ class AppState:
     ) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
         job = self.workload_processor.process_chunk(job)
+        checkpoint = WorkloadCheckpoint(
+            job_id=job.job_id,
+            generation=job.worker_generation,
+            sequence=job.checkpoint_count,
+            processed_records=job.processed_records,
+            result_checksum=job.result_checksum,
+        )
+        checkpoint_reference = self.checkpoint_store.save(checkpoint)
+        job.latest_checkpoint_key = checkpoint_reference.key
+        job.latest_checkpoint_at = checkpoint.created_at
 
         if job.processed_records >= job.total_records:
             self._account_worker_runtime(job, ended_at=datetime.now(UTC))
             job.status = JobStatus.COMPLETED
 
         return self.job_repository.save(job)
+
+    def _restore_checkpoint(self, job: JobView) -> None:
+        if job.latest_checkpoint_key is None:
+            return
+
+        checkpoint = self.checkpoint_store.load(job.latest_checkpoint_key)
+        if checkpoint is None:
+            raise RuntimeError(
+                f"Checkpoint {job.latest_checkpoint_key} does not exist"
+            )
+        if checkpoint.job_id != job.job_id:
+            raise RuntimeError(
+                f"Checkpoint {job.latest_checkpoint_key} belongs to another job"
+            )
+        if checkpoint.processed_records != job.last_checkpoint_records:
+            raise RuntimeError(
+                f"Checkpoint progress does not match job state for {job.job_id}"
+            )
+
+        job.processed_records = checkpoint.processed_records
+        job.result_checksum = checkpoint.result_checksum
 
     def request_worker_launch(
         self,

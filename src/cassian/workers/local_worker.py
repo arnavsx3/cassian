@@ -4,8 +4,8 @@ import logging
 from time import monotonic
 
 from cassian.domain.models import JobStatus
-from cassian.infra.checkpoints import CheckpointConflictError
 from cassian.infra.queueing import JobQueue
+from cassian.services.checkpoint_store import CheckpointConflictError
 from cassian.services.job_state import AppState, WorkerFencedError
 from cassian.workers.interruption import InterruptionMonitor
 
