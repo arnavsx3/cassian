@@ -65,8 +65,9 @@ Exit condition: a local Kubernetes cluster demonstrates termination and recovery
 ## Phase 4 — package the platform
 
 Status: in progress. The chart packages separate API and reconciler deployments
-with IRSA-ready service accounts. RBAC, worker configuration, monitoring, and
-environment values are intentionally separate follow-up slices.
+with IRSA-ready service accounts and namespace-scoped Job RBAC. Worker
+configuration, monitoring, and environment values are intentionally separate
+follow-up slices.
 
 - Create a Helm chart for the API, reconciler, service accounts, RBAC, Jobs,
   Prometheus scrape configuration, and Grafana dashboards.

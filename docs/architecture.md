@@ -116,6 +116,8 @@ Job IDs belong in logs and traces, not metric labels.
 - No long-lived AWS credentials are stored in GitHub, images, Helm values, or
   Kubernetes Secrets.
 - The API service account can mutate only Cassian Jobs in its namespace.
+- The reconciler has the same namespace-scoped Job permission; the worker
+  service account is deliberately excluded from Kubernetes RBAC.
 - Worker containers run without Kubernetes API write access.
 
 ## Deployment flow
