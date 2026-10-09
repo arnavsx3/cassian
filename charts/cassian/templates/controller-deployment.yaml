@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: controller
-          image: "{{ .Values.controller.image.repository }}:{{ .Values.controller.image.tag }}"
+          image: "{{ .Values.controller.image.repository }}{{- if .Values.controller.image.digest }}@{{ .Values.controller.image.digest }}{{- else }}:{{ .Values.controller.image.tag }}{{- end }}"
           imagePullPolicy: {{ .Values.controller.image.pullPolicy }}
           command: ["cassian-controller"]
           env:

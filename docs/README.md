@@ -8,6 +8,7 @@ changes must preserve.
 | [Architecture](architecture.md) | Component responsibilities and data flows |
 | [Job lifecycle](job-lifecycle.md) | State transitions, generations, recovery, and fallback |
 | [Migration plan](migration-plan.md) | Ordered, testable path from the prototype to EKS |
+| [Delivery pipeline](delivery.md) | GitHub OIDC, image publishing, scanning, and Helm deployment |
 | [Architecture decisions](decisions/README.md) | Durable records of important design choices |
 
 Documentation should describe the implemented system or clearly label target

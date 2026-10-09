@@ -12,7 +12,8 @@
           "required": ["repository", "tag"],
           "properties": {
             "repository": {"type": "string", "minLength": 1},
-            "tag": {"type": "string", "minLength": 1}
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string"}
           }
         }
       }
@@ -26,7 +27,8 @@
           "required": ["repository", "tag"],
           "properties": {
             "repository": {"type": "string", "minLength": 1},
-            "tag": {"type": "string", "minLength": 1}
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string"}
           }
         }
       }

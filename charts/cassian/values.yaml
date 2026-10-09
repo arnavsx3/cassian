@@ -3,6 +3,7 @@ api:
   image:
     repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
     tag: latest
+    digest: ""
     pullPolicy: IfNotPresent
   serviceAccount:
     name: cassian-api
@@ -20,6 +21,7 @@ controller:
   image:
     repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
     tag: latest
+    digest: ""
     pullPolicy: IfNotPresent
   serviceAccount:
     name: cassian-controller

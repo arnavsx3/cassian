@@ -113,6 +113,7 @@ use botocore stubs. It does not contact AWS.
 - [Job lifecycle and safety invariants](docs/job-lifecycle.md)
 - [Incremental migration plan](docs/migration-plan.md)
 - [Helm, Prometheus, and Grafana setup](docs/monitoring.md)
+- [GitHub Actions delivery pipeline](docs/delivery.md)
 - [Architecture decisions](docs/decisions/README.md)
 
 ## Final demonstration

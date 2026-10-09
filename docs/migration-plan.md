@@ -83,6 +83,10 @@ cluster.
 
 ## Phase 5 — provision AWS and delivery automation
 
+Status: in progress. The repository now has pinned GitHub Actions workflows for
+verification and an OIDC-gated ECR/Helm delivery flow. Cloud resources and IAM
+trust relationships remain environment-owned prerequisites.
+
 - Provision EKS, Spot and On-Demand managed node groups, DynamoDB, S3, ECR, OIDC,
   and least-privilege IRSA roles.
 - Add GitHub Actions for tests, lint, Trivy, image publication, and Helm deployment.

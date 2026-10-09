@@ -5,6 +5,7 @@ api:
   image:
     repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
     tag: REPLACE_WITH_IMMUTABLE_TAG
+    digest: ""
     pullPolicy: IfNotPresent
   serviceAccount:
     annotations:
@@ -15,6 +16,7 @@ controller:
   image:
     repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
     tag: REPLACE_WITH_IMMUTABLE_TAG
+    digest: ""
     pullPolicy: IfNotPresent
   serviceAccount:
     annotations:
