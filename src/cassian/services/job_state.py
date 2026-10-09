@@ -390,6 +390,7 @@ class AppState:
         job_id: str,
         *,
         expected_generation: int,
+        reason: str = "Worker became unavailable",
         now: datetime | None = None,
     ) -> JobView:
         job = self._require_worker_generation(job_id, expected_generation)
@@ -407,7 +408,7 @@ class AppState:
                 job,
                 status=AttemptStatus.FAILED,
                 ended_at=now or datetime.now(UTC),
-                reason="Worker became unavailable",
+                reason=reason,
             )
         job.status = JobStatus.RECOVERING
         job.recovery_count += 1
