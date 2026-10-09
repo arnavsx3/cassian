@@ -69,6 +69,10 @@ The Job launcher treats a name conflict as successful only after checking the
 existing Job's Cassian identity labels. This makes a repeated control-plane
 request idempotent without silently adopting another workload's Job.
 
+The reconciler consumes a read-only Job-status adapter. It distinguishes a
+confirmed Spot interruption from an ordinary workload failure before selecting
+the replacement placement; worker pods do not receive Kubernetes API tokens.
+
 When Kubernetes execution mode is selected, the control plane chooses placement
 directly from the job's operational policy, records the generation-scoped
 attempt, launches the Job, and stores its name/UID as the external identity.
