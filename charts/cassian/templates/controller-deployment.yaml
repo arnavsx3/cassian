@@ -45,6 +45,16 @@ spec:
               value: {{ .Release.Namespace | quote }}
             - name: KUBERNETES_WORKER_IMAGE
               value: {{ .Values.kubernetes.workerImage | quote }}
+            - name: KUBERNETES_WORKER_SERVICE_ACCOUNT
+              value: {{ .Values.worker.serviceAccount.name | quote }}
+            - name: KUBERNETES_SPOT_NODE_SELECTOR
+              value: {{ .Values.worker.spotNodeSelector | toJson | quote }}
+            - name: KUBERNETES_SPOT_TOLERATIONS
+              value: {{ .Values.worker.spotTolerations | toJson | quote }}
+            - name: KUBERNETES_ON_DEMAND_NODE_SELECTOR
+              value: {{ .Values.worker.onDemandNodeSelector | toJson | quote }}
+            - name: KUBERNETES_WORKER_TERMINATION_GRACE_PERIOD_SECONDS
+              value: {{ .Values.worker.terminationGracePeriodSeconds | quote }}
             - name: EMBEDDED_WORKER_ENABLED
               value: "false"
           resources:

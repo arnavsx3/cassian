@@ -119,6 +119,8 @@ Job IDs belong in logs and traces, not metric labels.
 - The reconciler has the same namespace-scoped Job permission; the worker
   service account is deliberately excluded from Kubernetes RBAC.
 - Worker containers run without Kubernetes API write access.
+- Helm exposes the worker's IRSA annotation, Spot/On-Demand node selectors,
+  Spot tolerations, and checkpoint termination grace period as deployment values.
 
 ## Deployment flow
 

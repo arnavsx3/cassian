@@ -46,6 +46,29 @@
       "properties": {
         "workerImage": {"type": "string", "minLength": 1}
       }
+    },
+    "worker": {
+      "type": "object",
+      "required": [
+        "serviceAccount",
+        "spotNodeSelector",
+        "spotTolerations",
+        "onDemandNodeSelector",
+        "terminationGracePeriodSeconds"
+      ],
+      "properties": {
+        "serviceAccount": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "spotNodeSelector": {"type": "object"},
+        "spotTolerations": {"type": "array"},
+        "onDemandNodeSelector": {"type": "object"},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 1}
+      }
     }
   }
 }

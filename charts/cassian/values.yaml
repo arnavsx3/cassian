@@ -32,6 +32,21 @@ controller:
       cpu: "1"
       memory: 1Gi
 
+worker:
+  serviceAccount:
+    name: cassian-worker
+    annotations: {}
+  spotNodeSelector:
+    cassian.io/capacity: spot
+  spotTolerations:
+    - key: cassian.io/spot
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
+  onDemandNodeSelector:
+    cassian.io/capacity: on-demand
+  terminationGracePeriodSeconds: 120
+
 service:
   type: ClusterIP
   port: 8000
