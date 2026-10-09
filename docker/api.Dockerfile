@@ -9,8 +9,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY --from=uv /uv /uvx /bin/
 
-RUN groupadd --system cassian \
-    && useradd --system --gid cassian --home-dir /app cassian
+RUN groupadd --gid 10001 --system cassian \
+    && useradd --uid 10001 --system --gid cassian --home-dir /app cassian
 
 WORKDIR /app
 
@@ -20,7 +20,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra control-plane \
     && chown -R cassian:cassian /app
 
-USER cassian
+USER 10001:10001
 
 EXPOSE 8000
 
