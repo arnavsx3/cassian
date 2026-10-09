@@ -100,8 +100,9 @@ deployment without stored AWS keys.
 Status: in progress. Fleet-level Prometheus metrics and the Reliability,
 Recovery, and Cost dashboards now cover status, job duration, checkpoint age,
 Spot/On-Demand runtime, interruptions, recovery success, fallback, and
-rate-backed baseline/savings estimates. The live interruption demonstration and
-its recorded evidence remain.
+rate-backed baseline/savings estimates. A safe EKS recovery demonstration
+runbook and evidence checklist are available; the live run and its recorded
+evidence remain environment-dependent work.
 
 - Add Prometheus metrics and the reliability, recovery, and cost dashboards.
 - Run the forced Spot-node termination demonstration.

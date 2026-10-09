@@ -1,0 +1,88 @@
+# EKS recovery demonstration
+
+This runbook proves Cassian's operational contract in a non-production EKS
+cluster. It is intentionally manual: terminating a node is a disruptive AWS
+operation and must be performed only against an explicitly selected demo node
+group.
+
+## Preconditions
+
+- Cassian is installed from digest-pinned images with the controller running.
+- DynamoDB, S3, ECR, IRSA, the Spot and On-Demand node groups, AWS Node
+  Termination Handler, Prometheus, and Grafana are healthy.
+- The deployed Helm `SPOT_WORKER_HOURLY_RATE` and
+  `ON_DEMAND_WORKER_HOURLY_RATE` values match the worker node-group rates.
+- The cluster context targets the non-production demo cluster:
+
+```bash
+kubectl config current-context
+kubectl -n cassian get deploy,pods
+kubectl -n cassian get nodes -L cassian.io/capacity
+```
+
+Do not continue unless the selected node has
+`cassian.io/capacity=spot` and belongs to the intended demo environment.
+
+## Run
+
+Port-forward the API and submit a workload long enough to interrupt before it
+completes:
+
+```bash
+kubectl -n cassian port-forward service/cassian-cassian-api 8000:8000
+
+curl -fsS -X POST http://127.0.0.1:8000/jobs \
+  -H 'content-type: application/json' \
+  -d '{"total_records":1000000000,"chunk_size":50000,"execution_policy":"spot_preferred","max_spot_interruptions":1}' \
+  | tee /tmp/cassian-demo-job.json
+
+JOB_ID=$(jq -r .job_id /tmp/cassian-demo-job.json)
+kubectl -n cassian get jobs,pods -l cassian.io/job-id="$JOB_ID" -w
+```
+
+Wait until the initial worker pod is running on a Spot node and has published at
+least one checkpoint. Record the initial generation and checkpoint key:
+
+```bash
+curl -fsS "http://127.0.0.1:8000/jobs/$JOB_ID" | jq '{status,worker_generation,processed_records,latest_checkpoint_key,attempts}'
+```
+
+Using the approved AWS/EKS procedure for the demo environment, terminate or
+drain that exact Spot node. AWS Node Termination Handler should drain the node;
+Kubernetes sends the worker SIGTERM. Do not delete the DynamoDB record or the
+S3 checkpoint.
+
+Observe the controller create a higher-generation worker Job. With
+`max_spot_interruptions: 1`, that replacement must have
+`cassian.io/placement=on_demand`:
+
+```bash
+kubectl -n cassian get jobs -l cassian.io/job-id="$JOB_ID" \
+  -L cassian.io/generation,cassian.io/placement
+curl -fsS "http://127.0.0.1:8000/jobs/$JOB_ID" | jq '{status,worker_generation,processed_records,latest_checkpoint_key,spot_interruption_count,recovery_count,attempts}'
+```
+
+Wait for `status` to become `COMPLETED`. The second attempt must begin from the
+last persisted checkpoint rather than record zero progress.
+
+## Evidence checklist
+
+Capture the following in the demo record or incident ticket:
+
+- Initial Spot Job/pod name, generation, node, and checkpoint key.
+- Node-termination/drain event and worker SIGTERM logs.
+- Higher-generation replacement Job, its On-Demand placement label, and its
+  initial resumed progress.
+- Final completed job state and append-only attempt history.
+- Grafana screenshots or exported values for:
+  - `cassian_spot_interruptions`
+  - `cassian_recoveries` and `cassian_recovery_successes`
+  - `cassian_checkpoint_age_seconds_p95`
+  - `cassian_worker_runtime_seconds` by placement
+  - `cassian_on_demand_fallbacks`
+  - `cassian_estimated_on_demand_baseline_cost` and
+    `cassian_estimated_savings`
+
+The demonstration passes only when the checkpoint is resumed by a higher
+generation, no duplicate active generation appears, the configured fallback is
+On-Demand, and the job completes.

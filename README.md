@@ -121,3 +121,6 @@ use botocore stubs. It does not contact AWS.
 Submit a long-running job, terminate or drain its Spot node, watch the replacement
 resume from S3 and complete, then use Grafana to show the interruption, recovery
 latency, successful completion, fallback behavior, and estimated savings.
+
+Use the [EKS recovery demonstration runbook](docs/demo.md) to perform and record
+that proof safely in a non-production cluster.
