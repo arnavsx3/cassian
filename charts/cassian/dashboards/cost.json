@@ -1,0 +1,12 @@
+{
+  "title": "Cassian Cost Signals",
+  "uid": "cassian-cost",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {"id": 1, "title": "Spot interruptions affecting cost", "type": "stat", "targets": [{"expr": "cassian_spot_interruptions", "legendFormat": "interruptions"}]},
+    {"id": 2, "title": "Fallback recovery attempts", "type": "stat", "targets": [{"expr": "cassian_recoveries", "legendFormat": "recoveries"}]},
+    {"id": 3, "title": "Cost instrumentation", "type": "text", "options": {"mode": "markdown", "content": "Estimated spend and savings require billing-rate inputs. This dashboard intentionally shows operational cost signals only until those inputs are configured."}}
+  ]
+}

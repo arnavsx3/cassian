@@ -68,8 +68,9 @@ Status: in progress. The chart packages separate API and reconciler deployments
 with IRSA-ready service accounts and namespace-scoped Job RBAC. Worker
 placement configuration is passed to the deterministic Job builder through
 values. The API exposes low-cardinality Prometheus state metrics and supports
-annotation-based Prometheus discovery. Environment-specific values are a
-follow-up slice.
+annotation-based Prometheus discovery. Demo and production value overlays,
+optional Prometheus Operator discovery, provisioned Grafana dashboards, and
+monitoring setup documentation are included.
 
 - Create a Helm chart for the API, reconciler, service accounts, RBAC, Jobs,
   Prometheus scrape configuration, and Grafana dashboards.

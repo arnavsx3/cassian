@@ -54,6 +54,16 @@ service:
 monitoring:
   prometheusScrape:
     enabled: true
+  serviceMonitor:
+    # Enable when Prometheus Operator CRDs are installed in the cluster.
+    enabled: false
+    interval: 30s
+    labels:
+      release: kube-prometheus-stack
+  grafanaDashboards:
+    enabled: true
+    configMapLabels:
+      grafana_dashboard: "1"
 
 aws:
   region: ap-south-1

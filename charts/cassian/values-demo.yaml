@@ -1,0 +1,27 @@
+# A runnable starting point for a non-production EKS/demo namespace. Replace
+# image and AWS resource placeholders before installing.
+api:
+  replicaCount: 1
+  image:
+    repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
+    tag: latest
+    pullPolicy: Always
+
+controller:
+  replicaCount: 1
+  image:
+    repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
+    tag: latest
+    pullPolicy: Always
+
+monitoring:
+  serviceMonitor:
+    enabled: true
+
+aws:
+  region: ap-south-1
+  dynamodbJobTable: REPLACE_WITH_DEMO_DYNAMODB_TABLE
+  checkpointBucket: REPLACE_WITH_DEMO_CHECKPOINT_BUCKET
+
+kubernetes:
+  workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:latest
