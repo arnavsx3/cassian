@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     sqs_wait_time_seconds: int = 5
 
     worker_chunk_delay_seconds: float = 0.05
-    embedded_worker_enabled: bool = True
+    embedded_worker_enabled: bool = False
     worker_poll_interval_seconds: float = 1.0
     worker_execution_mode: Literal["local", "ec2"] = "local"
     worker_interruption_poll_seconds: float = Field(default=5.0, gt=0)

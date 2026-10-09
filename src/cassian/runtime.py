@@ -26,6 +26,15 @@ class AppRuntime:
     worker: LocalWorker
 
 
+@dataclass(slots=True)
+class WorkerRuntime:
+    settings: Settings
+    job_repository: JobRepository
+    checkpoint_store: CheckpointStore
+    job_state: AppState
+    worker: LocalWorker
+
+
 def build_job_queue(settings: Settings) -> JobQueue:
     if settings.queue_backend == "memory":
         return InMemoryJobQueue()
@@ -102,5 +111,35 @@ def build_runtime(
         job_queue=job_queue,
         job_state=job_state,
         job_controller=job_controller,
+        worker=worker,
+    )
+
+
+def build_worker_runtime(
+    settings: Settings | None = None,
+    job_repository: JobRepository | None = None,
+    checkpoint_store: CheckpointStore | None = None,
+) -> WorkerRuntime:
+    """Build a standalone worker without API, controller, or queue dependencies."""
+
+    settings = settings or get_settings()
+    job_repository = job_repository or build_job_repository(settings)
+    checkpoint_store = checkpoint_store or build_checkpoint_store(settings)
+    job_state = AppState(
+        job_repository=job_repository,
+        checkpoint_store=checkpoint_store,
+    )
+    worker = LocalWorker(
+        state=job_state,
+        job_queue=InMemoryJobQueue(),
+        chunk_delay_seconds=settings.worker_chunk_delay_seconds,
+        poll_interval_seconds=settings.worker_poll_interval_seconds,
+    )
+
+    return WorkerRuntime(
+        settings=settings,
+        job_repository=job_repository,
+        checkpoint_store=checkpoint_store,
+        job_state=job_state,
         worker=worker,
     )

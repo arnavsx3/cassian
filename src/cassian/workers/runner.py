@@ -1,7 +1,7 @@
 import asyncio
 import os
 
-from cassian.runtime import build_runtime
+from cassian.runtime import build_worker_runtime
 from cassian.workers.signals import install_termination_handlers
 
 
@@ -19,7 +19,7 @@ async def run_worker() -> None:
     except ValueError as exc:
         raise RuntimeError("CASSIAN_WORKER_GENERATION must be an integer") from exc
 
-    runtime = build_runtime()
+    runtime = build_worker_runtime()
     shutdown_event = asyncio.Event()
     install_termination_handlers(shutdown_event)
     await runtime.worker.process_job(
