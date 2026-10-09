@@ -1,8 +1,7 @@
 # AWS demo environment
 
 This is the actual manually provisioned EKS environment for the Cassian demo.
-It is a configuration record, not a production baseline. Items marked pending
-have not yet been configured.
+It is a configuration record, not a production baseline.
 
 ## Cluster
 
@@ -78,17 +77,40 @@ no SSH remote access, no warm pool, default update strategy, and node auto
 repair disabled. The Spot taint keeps API/controller pods on On-Demand capacity;
 Cassian worker Jobs tolerate it only for Spot attempts.
 
-## Still pending
+## Application AWS resources
 
-1. Create DynamoDB job table with String partition key `job_id`.
-2. Create private encrypted S3 checkpoint bucket with public access blocked.
-3. Create private ECR repositories `cassian-api` and `cassian-worker`.
-4. Associate EKS OIDC and create least-privilege IRSA roles for `cassian-api`,
-   `cassian-controller`, and `cassian-worker`.
-5. Install AWS Node Termination Handler, Prometheus, and Grafana.
-6. Prepare Helm values with real resource names, IRSA role ARNs, and actual
-   Spot/On-Demand node hourly rates.
-7. Configure the GitHub OIDC deploy role and repository variables in
+| Resource | Demo value | Configuration |
+| --- | --- | --- |
+| DynamoDB table | `cassian-jobs` | String partition key `job_id`; on-demand capacity; PITR retained for 35 days |
+| Checkpoint bucket | `cassian-checkpoints-161012475209-us-east-1` | Private bucket for the `cassian/checkpoints/` prefix |
+| API ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api` | Private repository |
+| Worker ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker` | Private repository |
+| EKS OIDC provider | `oidc.eks.us-east-1.amazonaws.com/id/30593D10C0640808D41A400F5A07CE2E` | Required for workload identity; distinct from GitHub OIDC |
+
+## Workload identities (IRSA)
+
+The Helm chart creates these service accounts in the `cassian` namespace. The
+following roles trust only their matching service account through the EKS OIDC
+provider, so no AWS access keys are placed in Pods.
+
+| Service account | IAM role | Access |
+| --- | --- | --- |
+| `cassian-api` | `arn:aws:iam::161012475209:role/CassianApiRole` | DynamoDB job reads, writes, scans, and table description |
+| `cassian-controller` | `arn:aws:iam::161012475209:role/CassianControllerRole` | DynamoDB job access and checkpoint reads |
+| `cassian-worker` | `arn:aws:iam::161012475209:role/CassianWorkerRole` | DynamoDB job reads/writes and checkpoint reads/writes |
+
+The deployable account overlay is
+[`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It
+intentionally leaves image tags as required placeholders until the first CI
+image build produces immutable tags.
+
+## Remaining setup
+
+1. Add the worker's DynamoDB and S3 inline policy, then verify all three IRSA
+   roles.
+2. Install AWS Node Termination Handler, Prometheus, and Grafana.
+3. Set actual Spot/On-Demand hourly rates in the Helm values overlay.
+4. Configure the GitHub OIDC deploy role and repository variables in
    [Delivery pipeline](delivery.md).
 
 See [Monitoring setup](monitoring.md) and [EKS recovery demonstration](demo.md)

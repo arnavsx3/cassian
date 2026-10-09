@@ -1,0 +1,33 @@
+# Account-specific overlay for the manually provisioned cassian-demo EKS
+# environment. Image tags stay explicit so a deployment cannot silently use a
+# mutable image; replace them with the immutable tags produced by CI.
+api:
+  replicaCount: 1
+  image:
+    repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
+    tag: REPLACE_WITH_IMMUTABLE_TAG
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianApiRole
+
+controller:
+  replicaCount: 1
+  image:
+    repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
+    tag: REPLACE_WITH_IMMUTABLE_TAG
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianControllerRole
+
+worker:
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianWorkerRole
+
+aws:
+  region: us-east-1
+  dynamodbJobTable: cassian-jobs
+  checkpointBucket: cassian-checkpoints-161012475209-us-east-1
+
+kubernetes:
+  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker:REPLACE_WITH_IMMUTABLE_TAG
