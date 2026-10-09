@@ -16,9 +16,9 @@ delivery plan.
 
 ## Phase 1 — separate job state from checkpoints
 
-Status: in progress. The execution policy, versioned job repository boundary,
-DynamoDB adapter, immutable checkpoint model, and S3/filesystem checkpoint
-adapters are implemented. Explicit attempt-history records remain.
+Status: complete. The execution policy, explicit attempt history, versioned job
+repository boundary, DynamoDB adapter, immutable checkpoint model, and
+S3/filesystem checkpoint adapters are implemented.
 
 - Introduce `ExecutionPolicy`, placement, attempt, and checkpoint metadata domain
   types.

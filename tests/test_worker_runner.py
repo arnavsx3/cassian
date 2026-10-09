@@ -55,3 +55,5 @@ async def test_worker_can_process_job_without_shared_app_memory(tmp_path) -> Non
     assert final_job.last_checkpoint_records == 100_000
     assert final_job.checkpoint_count == 2
     assert final_job.result_checksum > 0
+    assert final_job.attempts[-1].status == "succeeded"
+    assert final_job.attempts[-1].checkpoint_key == final_job.latest_checkpoint_key

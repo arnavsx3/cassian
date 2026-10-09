@@ -27,6 +27,27 @@ class ExecutionPlacement(str, Enum):
     ON_DEMAND = "on_demand"
 
 
+class AttemptStatus(str, Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    INTERRUPTED = "interrupted"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class JobAttempt(BaseModel):
+    generation: int = Field(ge=0)
+    placement: ExecutionPlacement
+    status: AttemptStatus = AttemptStatus.PENDING
+    requested_at: datetime
+    started_at: datetime | None = None
+    ended_at: datetime | None = None
+    external_id: str | None = None
+    checkpoint_key: str | None = None
+    failure_reason: str | None = None
+
+
 class WorkloadCheckpoint(BaseModel):
     schema_version: int = 1
     job_id: str
@@ -111,6 +132,7 @@ class JobView(BaseModel):
     spot_interruption_count: int = 0
     last_spot_interruption_at: datetime | None = None
     last_spot_interruption_action: str | None = None
+    attempts: list[JobAttempt] = Field(default_factory=list)
     placement_strategy: str | None = None
     placement_source: str | None = None
     placement_instance_type: str | None = None
