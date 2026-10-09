@@ -65,6 +65,10 @@ does not mount a Kubernetes API token, sets `restartPolicy: Never` and
 Spot and On-Demand scheduling labels/tolerations are configuration rather than
 hard-coded cluster assumptions.
 
+The Job launcher treats a name conflict as successful only after checking the
+existing Job's Cassian identity labels. This makes a repeated control-plane
+request idempotent without silently adopting another workload's Job.
+
 ### Worker
 
 The worker receives a job ID and generation, loads the job record and latest
