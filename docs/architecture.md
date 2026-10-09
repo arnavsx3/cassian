@@ -78,7 +78,6 @@ the replacement placement; worker pods do not receive Kubernetes API tokens.
 When Kubernetes execution mode is selected, the control plane chooses placement
 directly from the job's operational policy, records the generation-scoped
 attempt, launches the Job, and stores its name/UID as the external identity.
-The older EC2 dispatcher remains available only during the migration.
 
 ### Worker
 

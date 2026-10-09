@@ -7,10 +7,6 @@ to S3, survives worker or node termination, retries safely, and falls back to
 On-Demand capacity when reliability requires it. Prometheus and Grafana make the
 recovery and cost story measurable.
 
-> [!NOTE]
-> Cassian is being migrated from its original EC2/SQS/Streamlit prototype to the
-> EKS architecture described below. The existing recovery and fencing tests stay
-> in place while each production boundary is replaced.
 
 ## Target architecture
 
@@ -92,9 +88,6 @@ src/cassian/
 tests/                   Automated behavior and recovery tests
 ```
 
-The obsolete `dashboard/`, `placement/`, SQS, and direct-EC2 paths remain only
-while their replacements are introduced. See [the migration
-plan](docs/migration-plan.md) for the removal order.
 
 ## Local development
 

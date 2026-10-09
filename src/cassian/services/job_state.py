@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from typing import Any
 
 from cassian.domain.models import (
     AttemptStatus,
@@ -10,17 +9,12 @@ from cassian.domain.models import (
     JobView,
     WorkloadCheckpoint,
 )
-
-PlacementDecision = Any
-WorkerMarketType = Any
 from cassian.services.checkpoint_store import (
     CheckpointStore,
     InMemoryCheckpointStore,
 )
 from cassian.services.job_repository import JobRepository
 from cassian.workloads.processor import WorkloadProcessor
-
-CURATED_PRICING_SOURCE = "curated placement catalog"
 
 
 class WorkerFencedError(RuntimeError):
@@ -65,34 +59,6 @@ class AppState:
             max_spot_interruptions=max_spot_interruptions,
         )
         return self.job_repository.create(job)
-
-    def record_placement_decision(
-        self,
-        job_id: str,
-        *,
-        worker_generation: int,
-        decision: PlacementDecision,
-        source: str,
-    ) -> JobView:
-        job = self._require_worker_generation(job_id, worker_generation)
-        job.placement_strategy = decision.strategy.value
-        job.placement_source = source
-        job.placement_instance_type = decision.profile.instance_type
-        job.placement_market_type = decision.market_type.value
-        job.placement_expected_total_cost = decision.cost_estimate.expected_total_cost
-        job.placement_interruption_probability = (
-            decision.cost_estimate.interruption_probability
-        )
-        job.worker_hourly_rate = self._worker_hourly_rate(decision)
-        job.pricing_source = CURATED_PRICING_SOURCE
-        attempt = self._current_attempt(job)
-        if attempt is not None:
-            attempt.placement = (
-                ExecutionPlacement.SPOT
-                if decision.market_type == WorkerMarketType.SPOT
-                else ExecutionPlacement.ON_DEMAND
-            )
-        return self.job_repository.save(job)
 
     def attach_worker_launch(
         self,
@@ -485,12 +451,6 @@ class AppState:
         job.worker_runtime_seconds += runtime_seconds
         job.estimated_worker_compute_cost += estimated_cost
         job.worker_runtime_accounted_generation = job.worker_generation
-
-    def _worker_hourly_rate(self, decision: PlacementDecision) -> float:
-        if decision.market_type == WorkerMarketType.SPOT:
-            return decision.profile.spot_price_per_hour
-
-        return decision.profile.on_demand_price_per_hour
 
     def _ensure_current_attempt(
         self,
