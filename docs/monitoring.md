@@ -11,9 +11,10 @@ the `kube-prometheus-stack` Helm release). Its Grafana sidecar must watch
 ConfigMaps labelled `grafana_dashboard: "1"`. Enable the chart's
 `monitoring.serviceMonitor` only after the `ServiceMonitor` CRD is available.
 
-Install AWS Node Termination Handler as a companion EKS release. Cassian relies
-on it to drain interrupted Spot nodes, allowing Kubernetes to send SIGTERM and
-the worker to publish its final checkpoint within its configured grace period.
+For EKS managed node groups, do not install AWS Node Termination Handler.
+EKS handles interrupted Spot nodes; Kubernetes terminates the worker Pod and
+Cassian writes a final best-effort checkpoint within its configured grace
+period.
 
 ## Install
 

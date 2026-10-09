@@ -91,10 +91,11 @@ enough to issue another update.
 
 ### Node termination handling
 
-AWS Node Termination Handler reacts to Spot interruption notices and drains the
-node. Kubernetes sends SIGTERM to the worker pod. The worker checkpoints and exits;
+EKS managed node groups react to Spot interruption notices and drain the node.
+Kubernetes sends SIGTERM to the worker pod. The worker checkpoints and exits;
 the reconciler then observes the incomplete attempt and creates the next
-generation.
+generation. AWS Node Termination Handler is not installed for this managed-node
+group deployment.
 
 ### Observability
 

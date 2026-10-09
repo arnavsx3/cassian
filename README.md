@@ -21,7 +21,7 @@ flowchart TB
         K8s --> Spot[Spot worker Kubernetes Job]
         K8s --> OD[On-Demand fallback Job]
 
-        NTH[AWS Node Termination Handler] -->|SIGTERM before Spot termination| Spot
+        EKS[EKS managed node group] -->|drain / SIGTERM on interruption| Spot
 
         Spot -->|checkpoint / resume| S3[(S3 checkpoint store)]
         OD -->|checkpoint / resume| S3
@@ -67,7 +67,7 @@ runtime metrics.
 - Separate Spot and On-Demand managed node groups
 - DynamoDB for job lifecycle state
 - S3 for durable workload checkpoints only
-- AWS Node Termination Handler
+- EKS managed node groups for Spot-interruption handling
 - Prometheus and Grafana
 - Helm, ECR, and GitHub Actions
 - GitHub OIDC and IRSA for short-lived AWS access

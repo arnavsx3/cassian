@@ -75,8 +75,9 @@ monitoring setup documentation are included.
 - Create a Helm chart for the API, reconciler, service accounts, RBAC, Jobs,
   Prometheus scrape configuration, and Grafana dashboards.
 - Add values schemas and separate local/demo values.
-- Install AWS Node Termination Handler and the monitoring stack as explicit chart
-  dependencies or documented companion releases.
+- Install the monitoring stack as a documented companion release; rely on EKS
+  managed node groups for Spot-interruption handling rather than adding AWS Node
+  Termination Handler.
 
 Exit condition: one documented Helm flow installs Cassian into an existing EKS
 cluster.

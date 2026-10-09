@@ -48,7 +48,7 @@ curl -fsS "http://127.0.0.1:8000/jobs/$JOB_ID" | jq '{status,worker_generation,p
 ```
 
 Using the approved AWS/EKS procedure for the demo environment, terminate or
-drain that exact Spot node. AWS Node Termination Handler should drain the node;
+drain that exact Spot node. The EKS managed node group handles the interruption;
 Kubernetes sends the worker SIGTERM. Do not delete the DynamoDB record or the
 S3 checkpoint.
 
