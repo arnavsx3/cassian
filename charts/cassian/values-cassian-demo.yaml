@@ -26,6 +26,12 @@ worker:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianWorkerRole
 
+monitoring:
+  serviceMonitor:
+    enabled: true
+    labels:
+      release: kube-prometheus-stack
+
 aws:
   region: us-east-1
   dynamodbJobTable: cassian-jobs
