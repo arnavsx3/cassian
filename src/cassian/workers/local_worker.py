@@ -41,7 +41,8 @@ class LocalWorker:
         *,
         worker_generation: int | None = None,
         shutdown_event: asyncio.Event | None = None,
-    ) -> None:
+    ) -> bool:
+        """Process a job and report whether a termination signal stopped it."""
         try:
             self.state.mark_running(
                 job_id,
@@ -54,7 +55,11 @@ class LocalWorker:
                         "Termination requested for job %s; preserving checkpoint",
                         job_id,
                     )
-                    return
+                    self._record_interruption(
+                        job_id,
+                        worker_generation=worker_generation,
+                    )
+                    return True
 
                 self.state.record_worker_heartbeat(
                     job_id,
@@ -66,18 +71,40 @@ class LocalWorker:
                 )
 
                 if job.status == JobStatus.COMPLETED:
-                    return
+                    return False
 
                 if shutdown_event is not None and shutdown_event.is_set():
                     logger.info(
                         "Termination requested for job %s after checkpoint",
                         job_id,
                     )
-                    return
+                    self._record_interruption(
+                        job_id,
+                        worker_generation=worker_generation,
+                    )
+                    return True
 
                 await asyncio.sleep(self.chunk_delay_seconds)
         except (CheckpointConflictError, WorkerFencedError):
             logger.info("Worker for job %s was fenced and is stopping", job_id)
+            return False
+
+    def _record_interruption(
+        self,
+        job_id: str,
+        *,
+        worker_generation: int | None,
+    ) -> None:
+        if worker_generation is None:
+            return
+        try:
+            self.state.mark_worker_interruption(
+                job_id,
+                worker_generation=worker_generation,
+                action="Worker received SIGTERM before Kubernetes eviction",
+            )
+        except WorkerFencedError:
+            logger.info("Worker for job %s was already fenced", job_id)
 
     async def run(self) -> None:
         while not self._stop_event.is_set():

@@ -42,7 +42,7 @@ async def test_worker_stops_after_durable_checkpoint_on_termination(tmp_path) ->
         chunk_delay_seconds=0,
     )
 
-    await worker.process_job(job.job_id, shutdown_event=shutdown_event)
+    terminated = await worker.process_job(job.job_id, shutdown_event=shutdown_event)
 
     interrupted_job = state.get_job(job.job_id)
     assert interrupted_job is not None
@@ -53,3 +53,4 @@ async def test_worker_stops_after_durable_checkpoint_on_termination(tmp_path) ->
     checkpoint = checkpoint_store.load(interrupted_job.latest_checkpoint_key)
     assert checkpoint is not None
     assert checkpoint.processed_records == 50_000
+    assert terminated is True

@@ -22,11 +22,15 @@ async def run_worker() -> None:
     runtime = build_worker_runtime()
     shutdown_event = asyncio.Event()
     install_termination_handlers(shutdown_event)
-    await runtime.worker.process_job(
+    terminated = await runtime.worker.process_job(
         job_id,
         worker_generation=worker_generation,
         shutdown_event=shutdown_event,
     )
+    if terminated:
+        # A successful exit makes a Kubernetes Job look completed. Exit non-zero
+        # after the durable checkpoint so the reconciler can launch recovery.
+        raise SystemExit(143)
 
 
 def main() -> None:

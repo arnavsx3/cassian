@@ -146,6 +146,41 @@ class AppState:
         )
         return self.job_repository.save(job)
 
+    def mark_worker_interruption(
+        self,
+        job_id: str,
+        *,
+        worker_generation: int,
+        action: str,
+        now: datetime | None = None,
+    ) -> JobView:
+        """Record a signal-driven worker stop before Kubernetes evicts its Pod.
+
+        Spot attempts increment the interruption counter so the next attempt can
+        obey the configured fallback policy. On-Demand attempts remain
+        interruptions, but must not be misclassified as Spot events.
+        """
+
+        job = self._require_worker_generation(job_id, worker_generation)
+        if job.status == JobStatus.COMPLETED:
+            raise WorkerFencedError(f"Job {job_id} already completed")
+
+        interrupted_at = now or datetime.now(UTC)
+        attempt = self._current_attempt(job)
+        if attempt is not None and attempt.placement == ExecutionPlacement.SPOT:
+            job.spot_interruption_count += 1
+            job.last_spot_interruption_at = interrupted_at
+            job.last_spot_interruption_action = action
+
+        job.status = JobStatus.INTERRUPTING
+        self._finish_current_attempt(
+            job,
+            status=AttemptStatus.INTERRUPTED,
+            ended_at=interrupted_at,
+            reason=action,
+        )
+        return self.job_repository.save(job)
+
     def mark_failed(
         self,
         job_id: str,
