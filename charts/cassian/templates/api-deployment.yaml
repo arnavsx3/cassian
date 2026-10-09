@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cassian.fullname" . }}-api
+  labels:
+    {{- include "cassian.apiLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.api.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "cassian.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        {{- include "cassian.apiLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.api.serviceAccount.name }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: "{{ .Values.api.image.repository }}:{{ .Values.api.image.tag }}"
+          imagePullPolicy: {{ .Values.api.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: AWS_REGION
+              value: {{ .Values.aws.region | quote }}
+            - name: JOB_BACKEND
+              value: dynamodb
+            - name: DYNAMODB_JOB_TABLE
+              value: {{ .Values.aws.dynamodbJobTable | quote }}
+            - name: CHECKPOINT_BACKEND
+              value: s3
+            - name: S3_CHECKPOINT_BUCKET
+              value: {{ .Values.aws.checkpointBucket | quote }}
+            - name: S3_CHECKPOINT_PREFIX
+              value: {{ .Values.aws.checkpointPrefix | quote }}
+            - name: WORKER_EXECUTION_MODE
+              value: kubernetes
+            - name: KUBERNETES_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: KUBERNETES_WORKER_IMAGE
+              value: {{ .Values.kubernetes.workerImage | quote }}
+            - name: EMBEDDED_WORKER_ENABLED
+              value: "false"
+          resources:
+            {{- toYaml .Values.api.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http

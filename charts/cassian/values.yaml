@@ -1,0 +1,30 @@
+api:
+  replicaCount: 2
+  image:
+    repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
+    tag: latest
+    pullPolicy: IfNotPresent
+  serviceAccount:
+    name: cassian-api
+    annotations: {}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+service:
+  type: ClusterIP
+  port: 8000
+
+aws:
+  region: ap-south-1
+  dynamodbJobTable: REPLACE_WITH_DYNAMODB_TABLE
+  checkpointBucket: REPLACE_WITH_CHECKPOINT_BUCKET
+  checkpointPrefix: cassian/checkpoints
+
+kubernetes:
+  namespace: cassian
+  workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:latest
