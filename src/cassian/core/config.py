@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     worker_chunk_delay_seconds: float = 0.05
     embedded_worker_enabled: bool = False
     worker_poll_interval_seconds: float = 1.0
-    worker_execution_mode: Literal["local", "ec2"] = "local"
+    worker_execution_mode: Literal["local", "ec2", "kubernetes"] = "local"
     worker_interruption_poll_seconds: float = Field(default=5.0, gt=0)
     worker_heartbeat_timeout_seconds: int = Field(default=90, gt=0)
     controller_reconcile_interval_seconds: int = Field(default=30, gt=0)
@@ -47,6 +47,30 @@ class Settings(BaseSettings):
     ec2_worker_subnet_id: str | None = None
     ec2_worker_security_group_ids: list[str] = Field(default_factory=list)
 
+    kubernetes_namespace: str = "cassian"
+    kubernetes_worker_image: str | None = None
+    kubernetes_worker_service_account: str = "cassian-worker"
+    kubernetes_spot_node_selector: dict[str, str] = Field(
+        default_factory=lambda: {"cassian.io/capacity": "spot"}
+    )
+    kubernetes_spot_tolerations: list[dict[str, str]] = Field(
+        default_factory=lambda: [
+            {
+                "key": "cassian.io/spot",
+                "operator": "Equal",
+                "value": "true",
+                "effect": "NoSchedule",
+            }
+        ]
+    )
+    kubernetes_on_demand_node_selector: dict[str, str] = Field(
+        default_factory=lambda: {"cassian.io/capacity": "on-demand"}
+    )
+    kubernetes_worker_termination_grace_period_seconds: int = Field(
+        default=120,
+        gt=0,
+    )
+
     default_total_records: int = 200_000
     default_chunk_size: int = 50_000
 
@@ -56,7 +80,7 @@ class Settings(BaseSettings):
             self.job_backend == "dynamodb"
             or self.queue_backend == "sqs"
             or self.checkpoint_backend == "s3"
-            or self.worker_execution_mode == "ec2"
+            or self.worker_execution_mode in {"ec2", "kubernetes"}
         )
 
 

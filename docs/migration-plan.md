@@ -48,6 +48,10 @@ generation, and complete from its checkpoint.
 
 ## Phase 3 — add Kubernetes orchestration
 
+Status: in progress. Deterministic worker Job manifests for Spot and On-Demand
+attempts are implemented and covered by unit tests; Kubernetes API dispatch and
+reconciliation remain.
+
 - Implement a Kubernetes Job adapter behind the worker-dispatch port.
 - Add deterministic Job manifests for Spot and On-Demand placement.
 - Implement idempotent reconciliation against DynamoDB and Kubernetes state.

@@ -58,6 +58,13 @@ through labels, taints, tolerations, and affinity:
 Job names include the Cassian job ID and generation so reconciliation is
 idempotent and inspectable.
 
+The control plane builds these manifests deterministically before talking to the
+Kubernetes API. Each manifest uses the dedicated worker IRSA service account,
+does not mount a Kubernetes API token, sets `restartPolicy: Never` and
+`backoffLimit: 0`, and grants enough termination time for checkpoint shutdown.
+Spot and On-Demand scheduling labels/tolerations are configuration rather than
+hard-coded cluster assumptions.
+
 ### Worker
 
 The worker receives a job ID and generation, loads the job record and latest
