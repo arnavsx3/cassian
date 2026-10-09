@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     worker_heartbeat_timeout_seconds: int = Field(default=90, gt=0)
     controller_reconcile_interval_seconds: int = Field(default=30, gt=0)
     max_worker_launch_attempts: int = Field(default=3, gt=0)
+    # Set these from the actual node-group rates used by this environment. They
+    # intentionally default to None so Cassian never invents a savings figure.
+    spot_worker_hourly_rate: float | None = Field(default=None, ge=0)
+    on_demand_worker_hourly_rate: float | None = Field(default=None, ge=0)
 
     kubernetes_namespace: str = "cassian"
     kubernetes_worker_image: str | None = None

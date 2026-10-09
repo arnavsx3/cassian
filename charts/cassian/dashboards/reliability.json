@@ -7,6 +7,7 @@
   "panels": [
     {"id": 1, "title": "Jobs by lifecycle status", "type": "timeseries", "targets": [{"expr": "cassian_jobs_by_status", "legendFormat": "{{status}}"}]},
     {"id": 2, "title": "Processed records", "type": "stat", "targets": [{"expr": "cassian_processed_records", "legendFormat": "processed"}]},
-    {"id": 3, "title": "Published checkpoints", "type": "stat", "targets": [{"expr": "cassian_checkpoints", "legendFormat": "checkpoints"}]}
+    {"id": 3, "title": "Completed duration p50 / p95", "type": "timeseries", "targets": [{"expr": "cassian_completed_job_duration_seconds", "legendFormat": "p{{quantile}}"}]},
+    {"id": 4, "title": "Published checkpoints", "type": "stat", "targets": [{"expr": "cassian_checkpoints", "legendFormat": "checkpoints"}]}
   ]
 }

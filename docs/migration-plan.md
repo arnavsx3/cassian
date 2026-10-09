@@ -97,6 +97,12 @@ deployment without stored AWS keys.
 
 ## Phase 6 — prove the platform
 
+Status: in progress. Fleet-level Prometheus metrics and the Reliability,
+Recovery, and Cost dashboards now cover status, job duration, checkpoint age,
+Spot/On-Demand runtime, interruptions, recovery success, fallback, and
+rate-backed baseline/savings estimates. The live interruption demonstration and
+its recorded evidence remain.
+
 - Add Prometheus metrics and the reliability, recovery, and cost dashboards.
 - Run the forced Spot-node termination demonstration.
 - Record success criteria and evidence in `docs/demo.md`.

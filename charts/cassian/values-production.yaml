@@ -38,3 +38,7 @@ aws:
 
 kubernetes:
   workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:REPLACE_WITH_IMMUTABLE_TAG
+
+pricing:
+  spotWorkerHourlyRate: REPLACE_WITH_SPOT_NODE_GROUP_HOURLY_RATE
+  onDemandWorkerHourlyRate: REPLACE_WITH_ON_DEMAND_NODE_GROUP_HOURLY_RATE

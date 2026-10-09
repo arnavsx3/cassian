@@ -85,6 +85,8 @@ class AppState:
         worker_generation: int,
         placement: ExecutionPlacement,
         source: str,
+        hourly_rate: float | None = None,
+        on_demand_hourly_rate: float | None = None,
     ) -> JobView:
         """Record policy-derived placement without the retired risk catalogue."""
         job = self._require_worker_generation(job_id, worker_generation)
@@ -94,11 +96,13 @@ class AppState:
         job.placement_market_type = placement.value
         job.placement_expected_total_cost = None
         job.placement_interruption_probability = None
-        job.worker_hourly_rate = None
+        job.worker_hourly_rate = hourly_rate
         job.pricing_source = None
+        job.on_demand_hourly_rate = on_demand_hourly_rate
         attempt = self._current_attempt(job)
         if attempt is not None:
             attempt.placement = placement
+            attempt.hourly_rate = hourly_rate
         return self.job_repository.save(job)
 
     def mark_submission_failed(self, job_id: str) -> JobView:

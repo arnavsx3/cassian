@@ -7,6 +7,7 @@
   "panels": [
     {"id": 1, "title": "Spot interruptions", "type": "stat", "targets": [{"expr": "cassian_spot_interruptions", "legendFormat": "interruptions"}]},
     {"id": 2, "title": "Recovery attempts", "type": "stat", "targets": [{"expr": "cassian_recoveries", "legendFormat": "recoveries"}]},
-    {"id": 3, "title": "Recovery ratio", "type": "gauge", "targets": [{"expr": "cassian_recoveries / clamp_min(cassian_spot_interruptions, 1)", "legendFormat": "recoveries / interruption"}]}
+    {"id": 3, "title": "Recovery successes", "type": "stat", "targets": [{"expr": "cassian_recovery_successes", "legendFormat": "successful recoveries"}]},
+    {"id": 4, "title": "Checkpoint age p95", "type": "stat", "targets": [{"expr": "cassian_checkpoint_age_seconds_p95", "legendFormat": "seconds"}]}
   ]
 }

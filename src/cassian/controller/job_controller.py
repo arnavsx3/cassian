@@ -21,12 +21,16 @@ class JobController:
         worker_dispatcher: WorkerDispatchPort | None = None,
         enqueue_jobs: bool = True,
         max_worker_launch_attempts: int = 3,
+        spot_worker_hourly_rate: float | None = None,
+        on_demand_worker_hourly_rate: float | None = None,
     ) -> None:
         self.state = state
         self.job_queue = job_queue
         self.worker_dispatcher = worker_dispatcher
         self.enqueue_jobs = enqueue_jobs
         self.max_worker_launch_attempts = max_worker_launch_attempts
+        self.spot_worker_hourly_rate = spot_worker_hourly_rate
+        self.on_demand_worker_hourly_rate = on_demand_worker_hourly_rate
 
     async def submit_job(
         self,
@@ -218,6 +222,12 @@ class JobController:
             worker_generation=launch_request.worker_generation,
             placement=placement,
             source="operational_policy",
+            hourly_rate=(
+                self.spot_worker_hourly_rate
+                if placement.value == "spot"
+                else self.on_demand_worker_hourly_rate
+            ),
+            on_demand_hourly_rate=self.on_demand_worker_hourly_rate,
         )
         launch = self.worker_dispatcher.dispatch(
             job=placed_job,

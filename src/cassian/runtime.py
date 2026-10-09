@@ -78,6 +78,8 @@ def build_runtime(
         worker_dispatcher=worker_dispatcher,
         enqueue_jobs=settings.worker_execution_mode == "local",
         max_worker_launch_attempts=settings.max_worker_launch_attempts,
+        spot_worker_hourly_rate=settings.spot_worker_hourly_rate,
+        on_demand_worker_hourly_rate=settings.on_demand_worker_hourly_rate,
     )
 
     worker = LocalWorker(

@@ -42,6 +42,43 @@ class CassianPrometheusMetrics:
             "Confirmed Spot interruptions across all Cassian jobs.",
             registry=self.registry,
         )
+        self.worker_runtime = Gauge(
+            "cassian_worker_runtime_seconds",
+            "Observed worker runtime by placement.",
+            ["placement"],
+            registry=self.registry,
+        )
+        self.fallbacks = Gauge(
+            "cassian_on_demand_fallbacks",
+            "On-Demand replacement attempts following a Spot interruption.",
+            registry=self.registry,
+        )
+        self.recovery_successes = Gauge(
+            "cassian_recovery_successes",
+            "Completed jobs that recovered at least once.",
+            registry=self.registry,
+        )
+        self.checkpoint_age_p95 = Gauge(
+            "cassian_checkpoint_age_seconds_p95",
+            "95th percentile checkpoint age for active jobs.",
+            registry=self.registry,
+        )
+        self.completed_duration = Gauge(
+            "cassian_completed_job_duration_seconds",
+            "Completed job duration quantiles.",
+            ["quantile"],
+            registry=self.registry,
+        )
+        self.on_demand_baseline_cost = Gauge(
+            "cassian_estimated_on_demand_baseline_cost",
+            "Estimated cost at configured On-Demand rates.",
+            registry=self.registry,
+        )
+        self.estimated_savings = Gauge(
+            "cassian_estimated_savings",
+            "Estimated savings versus configured On-Demand rates.",
+            registry=self.registry,
+        )
 
     def render(self, jobs: Iterable[JobView]) -> tuple[bytes, str]:
         overview = build_fleet_overview(jobs)
@@ -53,4 +90,19 @@ class CassianPrometheusMetrics:
         self.checkpoints.set(overview.total_checkpoints)
         self.recoveries.set(overview.total_recoveries)
         self.spot_interruptions.set(overview.total_spot_interruptions)
+        self.worker_runtime.labels(placement="spot").set(overview.spot_runtime_seconds)
+        self.worker_runtime.labels(placement="on_demand").set(
+            overview.on_demand_runtime_seconds
+        )
+        self.fallbacks.set(overview.fallback_count)
+        self.recovery_successes.set(overview.recovery_successes)
+        self.checkpoint_age_p95.set(overview.checkpoint_age_seconds_p95 or 0)
+        self.completed_duration.labels(quantile="0.5").set(
+            overview.completed_job_duration_seconds_p50 or 0
+        )
+        self.completed_duration.labels(quantile="0.95").set(
+            overview.completed_job_duration_seconds_p95 or 0
+        )
+        self.on_demand_baseline_cost.set(overview.estimated_on_demand_baseline_cost)
+        self.estimated_savings.set(overview.estimated_savings)
         return generate_latest(self.registry), CONTENT_TYPE_LATEST

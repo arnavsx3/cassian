@@ -36,9 +36,12 @@ seconds by default. Do not enable both mechanisms if your Prometheus setup would
 scrape the service twice.
 
 Grafana provisions the bundled Reliability, Recovery, and Cost Signals
-dashboards from labelled ConfigMaps. The Cost Signals dashboard deliberately
-does not estimate currency: Cassian currently emits operational signals only,
-not cloud billing-rate inputs. This avoids presenting an invented savings value.
+dashboards from labelled ConfigMaps. Set `pricing.spotWorkerHourlyRate` and
+`pricing.onDemandWorkerHourlyRate` to the actual hourly rates for the deployed
+worker node-group shape. Cassian records those rates with each attempt, then
+calculates runtime, On-Demand baseline cost, and savings from persisted attempt
+timestamps. Leave either value empty when it is not known; this deliberately
+suppresses a made-up savings estimate.
 
 ## Verify
 

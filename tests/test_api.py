@@ -85,6 +85,8 @@ async def test_metrics_endpoint_exposes_low_cardinality_job_metrics(tmp_path) ->
     assert response.status_code == 200
     assert "cassian_jobs_by_status" in response.text
     assert "cassian_spot_interruptions" in response.text
+    assert "cassian_worker_runtime_seconds" in response.text
+    assert "cassian_estimated_savings" in response.text
 
 
 @pytest.mark.asyncio

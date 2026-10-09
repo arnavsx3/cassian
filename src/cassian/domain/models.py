@@ -46,6 +46,7 @@ class JobAttempt(BaseModel):
     external_id: str | None = None
     checkpoint_key: str | None = None
     failure_reason: str | None = None
+    hourly_rate: float | None = Field(default=None, ge=0)
 
 
 class WorkloadCheckpoint(BaseModel):
@@ -95,6 +96,15 @@ class FleetOverview(BaseModel):
     estimated_placement_cost: float
     observed_worker_runtime_seconds: float
     estimated_observed_worker_cost: float
+    spot_runtime_seconds: float
+    on_demand_runtime_seconds: float
+    fallback_count: int
+    recovery_successes: int
+    checkpoint_age_seconds_p95: float | None = None
+    completed_job_duration_seconds_p50: float | None = None
+    completed_job_duration_seconds_p95: float | None = None
+    estimated_on_demand_baseline_cost: float
+    estimated_savings: float
 
 
 class JobView(BaseModel):
@@ -129,6 +139,7 @@ class JobView(BaseModel):
     worker_hourly_rate: float | None = None
     worker_runtime_accounted_generation: int = 0
     pricing_source: str | None = None
+    on_demand_hourly_rate: float | None = Field(default=None, ge=0)
     spot_interruption_count: int = 0
     last_spot_interruption_at: datetime | None = None
     last_spot_interruption_action: str | None = None

@@ -39,6 +39,14 @@ spec:
               value: {{ .Values.aws.checkpointBucket | quote }}
             - name: S3_CHECKPOINT_PREFIX
               value: {{ .Values.aws.checkpointPrefix | quote }}
+            {{- with .Values.pricing.spotWorkerHourlyRate }}
+            - name: SPOT_WORKER_HOURLY_RATE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.pricing.onDemandWorkerHourlyRate }}
+            - name: ON_DEMAND_WORKER_HOURLY_RATE
+              value: {{ . | quote }}
+            {{- end }}
             - name: WORKER_EXECUTION_MODE
               value: kubernetes
             - name: KUBERNETES_NAMESPACE

@@ -49,6 +49,13 @@
         "workerImage": {"type": "string", "minLength": 1}
       }
     },
+    "pricing": {
+      "type": "object",
+      "properties": {
+        "spotWorkerHourlyRate": {"type": "string"},
+        "onDemandWorkerHourlyRate": {"type": "string"}
+      }
+    },
     "worker": {
       "type": "object",
       "required": [

@@ -1,7 +1,14 @@
 from datetime import UTC, datetime
 
-from cassian.domain.models import JobStatus, JobView
+from cassian.domain.models import (
+    AttemptStatus,
+    ExecutionPlacement,
+    JobAttempt,
+    JobStatus,
+    JobView,
+)
 from cassian.services.observability import build_fleet_overview
+from cassian.services.prometheus_metrics import CassianPrometheusMetrics
 
 
 def make_job(
@@ -97,3 +104,54 @@ def test_build_fleet_overview_aggregates_job_health_and_costs() -> None:
     assert overview.estimated_placement_cost == 0.85
     assert overview.observed_worker_runtime_seconds == 210.0
     assert overview.estimated_observed_worker_cost == 0.175
+
+
+def test_fleet_overview_calculates_recovery_runtime_and_priced_savings() -> None:
+    started_at = datetime(2026, 9, 9, 12, 0, tzinfo=UTC)
+    spot_ended_at = datetime(2026, 9, 9, 12, 2, tzinfo=UTC)
+    completed_at = datetime(2026, 9, 9, 12, 4, tzinfo=UTC)
+    job = make_job(
+        status=JobStatus.COMPLETED,
+        total_records=100,
+        processed_records=100,
+        recovery_count=1,
+    )
+    job.on_demand_hourly_rate = 0.5
+    job.attempts = [
+        JobAttempt(
+            generation=0,
+            placement=ExecutionPlacement.SPOT,
+            status=AttemptStatus.INTERRUPTED,
+            requested_at=started_at,
+            started_at=started_at,
+            ended_at=spot_ended_at,
+            hourly_rate=0.2,
+        ),
+        JobAttempt(
+            generation=1,
+            placement=ExecutionPlacement.ON_DEMAND,
+            status=AttemptStatus.SUCCEEDED,
+            requested_at=spot_ended_at,
+            started_at=spot_ended_at,
+            ended_at=completed_at,
+            hourly_rate=0.5,
+        ),
+    ]
+
+    overview = build_fleet_overview([job], now=completed_at)
+
+    assert overview.spot_runtime_seconds == 120.0
+    assert overview.on_demand_runtime_seconds == 120.0
+    assert overview.fallback_count == 1
+    assert overview.recovery_successes == 1
+    assert overview.completed_job_duration_seconds_p50 == 240.0
+    assert overview.completed_job_duration_seconds_p95 == 240.0
+    assert overview.estimated_on_demand_baseline_cost == 0.033333
+    assert overview.estimated_observed_worker_cost == 0.023333
+    assert overview.estimated_savings == 0.01
+
+    payload, _ = CassianPrometheusMetrics().render([job])
+    rendered = payload.decode()
+    assert 'cassian_worker_runtime_seconds{placement="spot"} 120.0' in rendered
+    assert "cassian_on_demand_fallbacks 1.0" in rendered
+    assert "cassian_estimated_savings 0.01" in rendered
