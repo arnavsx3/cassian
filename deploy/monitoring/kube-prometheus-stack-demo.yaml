@@ -1,0 +1,77 @@
+# Lean observability stack for cassian-demo's small EKS managed node groups.
+# Grafana credentials live only in the monitoring/grafana-admin Secret created
+# at install time; never put them in Git.
+alertmanager:
+  enabled: false
+
+defaultRules:
+  create: false
+
+kubeApiServer:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false
+kubeScheduler:
+  enabled: false
+
+grafana:
+  admin:
+    existingSecret: grafana-admin
+  defaultDashboardsEnabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  nodeSelector:
+    cassian.io/capacity: on-demand
+  sidecar:
+    dashboards:
+      searchNamespace: ALL
+
+prometheusOperator:
+  admissionWebhooks:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi
+  nodeSelector:
+    cassian.io/capacity: on-demand
+
+kube-state-metrics:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  nodeSelector:
+    cassian.io/capacity: on-demand
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    resources:
+      requests:
+        cpu: 300m
+        memory: 768Mi
+      limits:
+        memory: 1536Mi
+    nodeSelector:
+      cassian.io/capacity: on-demand
+    serviceMonitorSelectorNilUsesHelmValues: false
+    serviceMonitorSelector:
+      matchLabels:
+        release: kube-prometheus-stack
+    serviceMonitorNamespaceSelector:
+      matchNames:
+        - cassian
+        - monitoring

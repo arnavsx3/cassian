@@ -18,16 +18,20 @@ period.
 
 ## Install
 
-Create an environment-specific values file outside source control with real ECR
-image references, DynamoDB/S3 resource names, and IRSA role annotations. Start
-from `charts/cassian/values-demo.yaml` for a demo or
-`charts/cassian/values-production.yaml` for production:
+For the `cassian-demo` EKS cluster, install the pinned
+`kube-prometheus-stack` version with
+[`kube-prometheus-stack-demo.yaml`](../deploy/monitoring/kube-prometheus-stack-demo.yaml).
+It disables EKS control-plane component scrapes (those endpoints are AWS
+managed), keeps seven days of non-persistent demo data, and schedules the
+central monitoring workloads on On-Demand capacity. Grafana credentials belong
+in the Kubernetes `grafana-admin` Secret, never this repository.
+
+After the monitoring stack is ready, install Cassian with its ECR/IRSA overlay:
 
 ```bash
 helm upgrade --install cassian charts/cassian \
   --namespace cassian --create-namespace \
-  --values charts/cassian/values-production.yaml \
-  --values /secure/path/cassian-production-values.yaml
+  --values charts/cassian/values-cassian-demo.yaml
 ```
 
 The bundled API Service annotations support annotation-based Prometheus
