@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from cassian.domain.models import (
     AttemptStatus,
@@ -9,7 +10,9 @@ from cassian.domain.models import (
     JobView,
     WorkloadCheckpoint,
 )
-from cassian.placement.models import PlacementDecision, WorkerMarketType
+
+PlacementDecision = Any
+WorkerMarketType = Any
 from cassian.services.checkpoint_store import (
     CheckpointStore,
     InMemoryCheckpointStore,

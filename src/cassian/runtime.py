@@ -1,9 +1,7 @@
 from dataclasses import dataclass
 
-from cassian.controller.ec2_launcher import Ec2WorkerLauncher
 from cassian.controller.job_controller import JobController
 from cassian.controller.worker_dispatcher import WorkerDispatcher
-from cassian.core.aws import build_sqs_client
 from cassian.core.config import Settings, get_settings
 from cassian.infra.checkpoints import build_checkpoint_store
 from cassian.infra.job_repositories import build_job_repository
@@ -12,11 +10,10 @@ from cassian.infra.kubernetes_launcher import (
     KubernetesJobLauncher,
     build_in_cluster_kubernetes_client,
 )
-from cassian.infra.queueing import InMemoryJobQueue, JobQueue, SqsJobQueue
+from cassian.infra.queueing import InMemoryJobQueue, JobQueue
 from cassian.services.checkpoint_store import CheckpointStore
 from cassian.services.job_repository import JobRepository
 from cassian.services.job_state import AppState
-from cassian.workers.interruption import ImdsSpotInterruptionMonitor
 from cassian.workers.local_worker import LocalWorker
 
 
@@ -41,19 +38,7 @@ class WorkerRuntime:
 
 
 def build_job_queue(settings: Settings) -> JobQueue:
-    if settings.queue_backend == "memory":
-        return InMemoryJobQueue()
-
-    if not settings.sqs_queue_url:
-        raise ValueError("SQS_QUEUE_URL is required when QUEUE_BACKEND=sqs")
-
-    sqs_client = build_sqs_client(settings)
-    return SqsJobQueue(
-        queue_url=settings.sqs_queue_url,
-        client=sqs_client,
-        wait_time_seconds=settings.sqs_wait_time_seconds,
-        visibility_timeout=settings.sqs_visibility_timeout,
-    )
+    return InMemoryJobQueue()
 
 
 def build_runtime(
@@ -79,9 +64,6 @@ def build_runtime(
     )
     worker_dispatcher = WorkerDispatcher(
         settings=settings,
-        ec2_launcher=Ec2WorkerLauncher(settings)
-        if settings.worker_execution_mode == "ec2"
-        else None,
         kubernetes_manifest_builder=(
             KubernetesJobManifestBuilder(settings)
             if settings.worker_execution_mode == "kubernetes"
@@ -98,26 +80,11 @@ def build_runtime(
         max_worker_launch_attempts=settings.max_worker_launch_attempts,
     )
 
-    poll_interval_seconds = settings.worker_poll_interval_seconds
-    if settings.queue_backend == "sqs":
-        poll_interval_seconds = max(
-            poll_interval_seconds,
-            settings.sqs_wait_time_seconds + 2,
-        )
-
-    interruption_monitor = (
-        ImdsSpotInterruptionMonitor()
-        if settings.worker_execution_mode == "ec2"
-        else None
-    )
-
     worker = LocalWorker(
         state=job_state,
         job_queue=job_queue,
         chunk_delay_seconds=settings.worker_chunk_delay_seconds,
-        poll_interval_seconds=poll_interval_seconds,
-        interruption_monitor=interruption_monitor,
-        interruption_poll_seconds=settings.worker_interruption_poll_seconds,
+        poll_interval_seconds=settings.worker_poll_interval_seconds,
     )
 
     return AppRuntime(

@@ -23,7 +23,6 @@ async def runtime_config(request: Request) -> dict[str, str | bool]:
     settings = request.app.state.settings
     return {
         "job_backend": settings.job_backend,
-        "queue_backend": settings.queue_backend,
         "checkpoint_backend": settings.checkpoint_backend,
         "embedded_worker_enabled": settings.embedded_worker_enabled,
         "worker_execution_mode": settings.worker_execution_mode,

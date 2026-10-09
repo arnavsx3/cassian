@@ -56,7 +56,6 @@ async def test_runtime_endpoint(tmp_path) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "job_backend": "filesystem",
-        "queue_backend": "memory",
         "checkpoint_backend": "filesystem",
         "embedded_worker_enabled": False,
         "worker_execution_mode": "local",

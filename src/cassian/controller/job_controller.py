@@ -212,37 +212,28 @@ class JobController:
             job_id,
             max_attempts=self.max_worker_launch_attempts,
         )
-        selection = self.worker_dispatcher.select_placement(job=launch_request)
-        if selection.decision is None:
-            placed_job = self.state.record_operational_placement(
-                job_id,
-                worker_generation=launch_request.worker_generation,
-                placement=selection.placement,
-                source=selection.source,
-            )
-        else:
-            placed_job = self.state.record_placement_decision(
-                job_id,
-                worker_generation=launch_request.worker_generation,
-                decision=selection.decision,
-                source=selection.source,
-            )
+        placement = self.worker_dispatcher.select_placement(job=launch_request)
+        placed_job = self.state.record_operational_placement(
+            job_id,
+            worker_generation=launch_request.worker_generation,
+            placement=placement,
+            source="operational_policy",
+        )
         launch = self.worker_dispatcher.dispatch(
             job=placed_job,
             worker_generation=placed_job.worker_generation,
-            placement=selection.placement,
-            decision=selection.decision,
+            placement=placement,
         )
 
         if launch is None:
-            raise RuntimeError("EC2 worker dispatch returned no launch result")
+            raise RuntimeError("Kubernetes worker dispatch returned no launch result")
 
         return self.state.attach_worker_launch(
             job_id,
             worker_generation=placed_job.worker_generation,
-            instance_id=launch.instance_id,
-            instance_type=launch.instance_type,
-            market_type=launch.market_type,
+            instance_id=launch.external_id,
+            instance_type="kubernetes-job",
+            market_type=launch.placement.value,
         )
 
     def _terminate_worker_safely(self, instance_id: str) -> None:

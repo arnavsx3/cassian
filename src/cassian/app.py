@@ -29,7 +29,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await runtime.job_controller.restore_jobs(
-            requeue_submitting_only=runtime.settings.queue_backend == "sqs"
+            requeue_submitting_only=False
         )
 
         should_start_embedded_worker = (
