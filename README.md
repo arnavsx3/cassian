@@ -1,31 +1,40 @@
 # Cassian
 
-> **An observable, self-healing AWS Spot batch platform.**
+---
 
-Cassian runs long-lived batch work on lower-cost Spot capacity, continuously
-checkpoints progress to S3, and safely resumes from the last durable checkpoint
-when a worker is interrupted. After the configured interruption threshold, the
-next Kubernetes Job is placed on an On-Demand node group instead of risking
-another Spot interruption.
+[![Verify](https://github.com/arnavsx3/cassian/actions/workflows/verify.yml/badge.svg)](https://github.com/arnavsx3/cassian/actions/workflows/verify.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![Kubernetes Jobs](https://img.shields.io/badge/Kubernetes-Jobs-326CE5?logo=kubernetes&logoColor=white)
+![Amazon EKS](https://img.shields.io/badge/Amazon-EKS-FF9900?logo=amazon-eks&logoColor=white)
+![Project](https://img.shields.io/badge/project-portfolio-6E40C9)
 
-The project is deliberately built around real operational proof: a Kubernetes
-node drain, a SIGTERM-aware worker, append-only attempt history, S3 checkpoint
-continuity, and Prometheus/Grafana visibility.
+> A self-healing batch platform for turning volatile AWS Spot capacity into
+> reliable, observable long-running work.
 
-## What Cassian demonstrates
+Cassian runs long-lived batch workloads on lower-cost Spot nodes without
+pretending that Spot is reliable. It records authoritative job state in
+DynamoDB, checkpoints progress to S3, responds safely to worker SIGTERM, and
+relaunches interrupted work as a higher-generation Kubernetes Job. When the
+configured interruption limit is reached, the replacement moves to On-Demand
+capacity instead of gambling on another Spot attempt.
 
-- **Spot-first execution:** a job starts on a dedicated, tainted Spot node
-  group when its policy is `spot_preferred`.
-- **Durable recovery:** workers checkpoint their processed-record count to S3;
-  a final best-effort checkpoint is made on SIGTERM.
-- **Safe retry semantics:** every attempt has a monotonically increasing
-  generation, so stale workers cannot overwrite current state.
-- **On-Demand fallback:** an interrupted Spot job is recreated on the
-  On-Demand pool after its configured interruption limit.
-- **Observable operations:** API metrics are scraped by Prometheus and exposed
-  in Grafana reliability and recovery dashboards.
-- **Short-lived AWS credentials:** GitHub Actions uses GitHub OIDC and running
-  Pods use EKS IRSA—no long-lived credentials are stored in the application.
+It is deliberately complete as an operational exercise: the application is
+tested, containerised, published to ECR, deployed to EKS through Helm and
+GitHub Actions, and observed through Prometheus and Grafana. The recovery path
+was validated with a real controlled node drain—not a simulated retry.
+
+## What makes Cassian useful
+
+- **Spot-first, not Spot-only:** `spot_preferred` starts cheaply, then uses
+  On-Demand only when the reliability policy calls for it.
+- **Recovery that has state:** workers persist progress checkpoints; the next
+  generation resumes rather than silently starting from zero.
+- **Fenced execution:** monotonically increasing generations prevent a stale
+  worker from overwriting the live job after a recovery.
+- **Operational proof:** Kubernetes placement, append-only attempt history,
+  checkpoint continuity, and Grafana metrics all make the recovery visible.
+- **No static AWS credentials:** GitHub Actions uses OIDC and Pods use EKS
+  IRSA, keeping AWS permissions scoped and short-lived.
 
 ## Architecture
 
