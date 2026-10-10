@@ -103,7 +103,10 @@ class KubernetesReconciler:
                 reason=failure_reason,
             )
             return (failure_reason, confirmed_spot_interruption)
-        if state in {KubernetesJobState.PENDING, KubernetesJobState.RUNNING}:
+        # A Pending Job has not started its worker, so it cannot heartbeat yet.
+        # Treating its launch request as a heartbeat causes capacity shortages to
+        # churn through recovery attempts before the scheduler can place it.
+        if state == KubernetesJobState.RUNNING:
             last_signal = job.worker_heartbeat_at or job.worker_launch_requested_at
             if last_signal is not None and last_signal <= now - self.stale_after:
                 return ("Worker heartbeat exceeded the configured timeout", False)
