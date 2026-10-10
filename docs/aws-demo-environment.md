@@ -1,7 +1,9 @@
 # AWS demo environment
 
-This is the actual manually provisioned EKS environment for the Cassian demo.
-It is a configuration record, not a production baseline.
+This records the manually provisioned EKS environment used for the Cassian
+demo. It was intentionally decommissioned on 2026-10-10 after validation, so
+it is a configuration and evidence record—not a production baseline or a live
+environment.
 
 ## Cluster
 
@@ -110,14 +112,17 @@ pins the API/controller and worker images to their ECR digests. The current
 worker image is built from commit `faf8e9b`, which records a SIGTERM-triggered
 checkpoint as an interrupted attempt before Kubernetes evicts the Pod.
 
-## Remaining setup
+## Decommissioning record
 
-1. Build and push immutable API and worker images to ECR, then deploy the Helm
-   chart using the demo overlay.
-2. Install Prometheus and Grafana.
-3. Set actual Spot/On-Demand hourly rates in the Helm values overlay.
-4. Configure the GitHub OIDC deploy role and repository variables in
-   [Delivery pipeline](delivery.md).
+After the recovery demonstration, the EKS cluster and managed node groups,
+Helm workloads, ECR repositories/images, DynamoDB table, S3 checkpoint bucket,
+and EKS CloudWatch log group were deleted. The IAM roles and OIDC identity
+providers were intentionally retained for a future reproducible deployment.
+
+The stored proof is in [`images/demo`](images/demo/). Recreate a new disposable
+cluster from this record and the deployable
+[`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml) before
+running the recovery procedure again.
 
 AWS Node Termination Handler is intentionally not installed. Both capacity
 pools are EKS managed node groups, for which the upstream handler documents

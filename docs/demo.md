@@ -8,8 +8,9 @@ group.
 ## Preconditions
 
 - Cassian is installed from digest-pinned images with the controller running.
-- DynamoDB, S3, ECR, IRSA, the Spot and On-Demand node groups, AWS Node
-  Termination Handler, Prometheus, and Grafana are healthy.
+- DynamoDB, S3, ECR, IRSA, the Spot and On-Demand node groups, Prometheus, and
+  Grafana are healthy. AWS Node Termination Handler is not required for EKS
+  managed node groups; EKS performs the managed-node interruption handling.
 - The deployed Helm `SPOT_WORKER_HOURLY_RATE` and
   `ON_DEMAND_WORKER_HOURLY_RATE` values match the worker node-group rates.
 - The cluster context targets the non-production demo cluster:
@@ -86,3 +87,20 @@ Capture the following in the demo record or incident ticket:
 The demonstration passes only when the checkpoint is resumed by a higher
 generation, no duplicate active generation appears, the configured fallback is
 On-Demand, and the job completes.
+
+## Recorded demonstration evidence
+
+The disposable `cassian-demo` environment was validated and then decommissioned
+on 2026-10-10. The final evidence is retained in
+[`images/demo`](images/demo/):
+
+- `01-cluster-capacity.png`: dedicated Spot and On-Demand nodes.
+- `02-spot-job-before-drain.png` through `04-checkpoint-before-drain.png`:
+  first-generation Spot execution and its durable checkpoint state.
+- `05-drain-spot-node.png`: controlled Spot-node drain.
+- `06-fallback-job.png` and `07-fallback-worker.png`: higher generation running
+  on On-Demand capacity.
+- `08-recovery-api-output.png`: one combined, exact API record showing the
+  interrupted Spot attempt and resumed On-Demand attempt.
+- `10-grafana-reliability.png` and `11-grafana-recovery.png`: the final
+  Prometheus/Grafana dashboards.
