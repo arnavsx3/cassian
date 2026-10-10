@@ -69,13 +69,18 @@ not required for Cassian.
 
 | Node group | Capacity | Instance type | Disk | Desired / min / max | Label | Taint |
 | --- | --- | --- | --- | --- | --- | --- |
-| `cassian-on-demand` | On-Demand | `m7i-flex.large` | 20 GiB | 1 / 1 / 2 | `cassian.io/capacity=on-demand` | None |
+| `cassian-on-demand` | On-Demand | `m7i-flex.large` | 20 GiB | 2 / 1 / 2 | `cassian.io/capacity=on-demand` | None |
 | `cassian-spot` | Spot | `m7i-flex.large` | 20 GiB | 1 / 0 / 2 | `cassian.io/capacity=spot` | `cassian.io/spot=true:NoSchedule` |
 
 Both use the Amazon Linux 2023 x86_64 standard EKS AMI, the five subnets above,
 no SSH remote access, no warm pool, default update strategy, and node auto
 repair disabled. The Spot taint keeps API/controller pods on On-Demand capacity;
 Cassian worker Jobs tolerate it only for Spot attempts.
+
+During the interruption demonstration, the On-Demand desired capacity was
+temporarily raised to `2` (within its configured maximum of `2`) so there was a
+full vCPU available for a fallback worker alongside the control plane and
+monitoring workloads.
 
 ## Application AWS resources
 
