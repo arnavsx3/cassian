@@ -28,9 +28,13 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        await runtime.job_controller.restore_jobs(
-            requeue_submitting_only=False
-        )
+        # In Kubernetes mode the controller is the sole owner of recovery.
+        # Letting every API replica rewrite incomplete DynamoDB jobs on startup
+        # races the controller's optimistic version writes.
+        if runtime.settings.worker_execution_mode != "kubernetes":
+            await runtime.job_controller.restore_jobs(
+                requeue_submitting_only=False
+            )
 
         should_start_embedded_worker = (
             runtime.settings.embedded_worker_enabled
