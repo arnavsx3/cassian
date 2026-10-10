@@ -5,8 +5,8 @@ api:
   replicaCount: 1
   image:
     repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    tag: e515c40
-    digest: sha256:54ca0e76386659f227f23a76b1f0a5a5a0d4d6db04dba5bd57d282a1caae6730
+    tag: 93116b1
+    digest: sha256:90535a3d2314a0bcd99a404363659a65df89ef66fa2fa20fbef26961a0ec674a
   serviceAccount:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianApiRole
@@ -15,8 +15,8 @@ controller:
   replicaCount: 1
   image:
     repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    tag: e515c40
-    digest: sha256:54ca0e76386659f227f23a76b1f0a5a5a0d4d6db04dba5bd57d282a1caae6730
+    tag: 93116b1
+    digest: sha256:90535a3d2314a0bcd99a404363659a65df89ef66fa2fa20fbef26961a0ec674a
   serviceAccount:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianControllerRole
