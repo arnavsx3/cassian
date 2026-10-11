@@ -12,3 +12,8 @@ __pycache__
 docs
 tests
 charts
+ci
+deploy
+output
+Jenkinsfile
+test-results.xml
