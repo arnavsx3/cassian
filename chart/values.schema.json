@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["api", "aws", "service"],
+  "properties": {
+    "api": {
+      "type": "object",
+      "required": ["image", "serviceAccount"],
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string"}
+          }
+        }
+      }
+    },
+    "controller": {
+      "type": "object",
+      "required": ["image", "serviceAccount"],
+      "properties": {
+        "image": {
+          "type": "object",
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": {"type": "string", "minLength": 1},
+            "tag": {"type": "string", "minLength": 1},
+            "digest": {"type": "string"}
+          }
+        }
+      }
+    },
+    "aws": {
+      "type": "object",
+      "required": ["region", "dynamodbJobTable", "checkpointBucket"],
+      "properties": {
+        "region": {"type": "string", "minLength": 1},
+        "dynamodbJobTable": {"type": "string", "minLength": 1},
+        "checkpointBucket": {"type": "string", "minLength": 1}
+      }
+    },
+    "kubernetes": {
+      "type": "object",
+      "required": ["workerImage"],
+      "properties": {
+        "workerImage": {"type": "string", "minLength": 1}
+      }
+    },
+    "pricing": {
+      "type": "object",
+      "properties": {
+        "spotWorkerHourlyRate": {"type": "string"},
+        "onDemandWorkerHourlyRate": {"type": "string"}
+      }
+    },
+    "worker": {
+      "type": "object",
+      "required": [
+        "serviceAccount",
+        "spotNodeSelector",
+        "spotTolerations",
+        "onDemandNodeSelector",
+        "terminationGracePeriodSeconds"
+      ],
+      "properties": {
+        "serviceAccount": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": {"type": "string", "minLength": 1}
+          }
+        },
+        "spotNodeSelector": {"type": "object"},
+        "spotTolerations": {"type": "array"},
+        "onDemandNodeSelector": {"type": "object"},
+        "terminationGracePeriodSeconds": {"type": "integer", "minimum": 1}
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "properties": {
+        "prometheusScrape": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"}
+          }
+        },
+        "serviceMonitor": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "interval": {"type": "string", "minLength": 1},
+            "labels": {"type": "object"}
+          }
+        },
+        "grafanaDashboards": {
+          "type": "object",
+          "properties": {
+            "enabled": {"type": "boolean"},
+            "configMapLabels": {"type": "object"}
+          }
+        }
+      }
+    }
+  }
+}

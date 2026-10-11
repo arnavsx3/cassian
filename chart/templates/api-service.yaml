@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "cassian.fullname" . }}-api
+  labels:
+    {{- include "cassian.apiLabels" . | nindent 4 }}
+  {{- if .Values.monitoring.prometheusScrape.enabled }}
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/path: /system/metrics
+    prometheus.io/port: "http"
+  {{- end }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app.kubernetes.io/name: {{ include "cassian.name" . }}
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

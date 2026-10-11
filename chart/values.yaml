@@ -1,0 +1,84 @@
+api:
+  replicaCount: 2
+  image:
+    repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
+    tag: latest
+    digest: ""
+    pullPolicy: IfNotPresent
+  serviceAccount:
+    name: cassian-api
+    annotations: {}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+controller:
+  replicaCount: 1
+  image:
+    repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
+    tag: latest
+    digest: ""
+    pullPolicy: IfNotPresent
+  serviceAccount:
+    name: cassian-controller
+    annotations: {}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
+worker:
+  serviceAccount:
+    name: cassian-worker
+    annotations: {}
+  spotNodeSelector:
+    cassian.io/capacity: spot
+  spotTolerations:
+    - key: cassian.io/spot
+      operator: Equal
+      value: "true"
+      effect: NoSchedule
+  onDemandNodeSelector:
+    cassian.io/capacity: on-demand
+  terminationGracePeriodSeconds: 120
+
+service:
+  type: ClusterIP
+  port: 8000
+
+monitoring:
+  prometheusScrape:
+    enabled: true
+  serviceMonitor:
+    # Enable when Prometheus Operator CRDs are installed in the cluster.
+    enabled: false
+    interval: 30s
+    labels:
+      release: kube-prometheus-stack
+  grafanaDashboards:
+    enabled: true
+    configMapLabels:
+      grafana_dashboard: "1"
+
+aws:
+  region: ap-south-1
+  dynamodbJobTable: REPLACE_WITH_DYNAMODB_TABLE
+  checkpointBucket: REPLACE_WITH_CHECKPOINT_BUCKET
+  checkpointPrefix: cassian/checkpoints
+
+pricing:
+  # Set these to the actual hourly node-group rates for the deployed worker
+  # shape. Leaving them empty suppresses savings estimates rather than guessing.
+  spotWorkerHourlyRate: ""
+  onDemandWorkerHourlyRate: ""
+
+kubernetes:
+  namespace: cassian
+  workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:latest
