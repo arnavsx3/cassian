@@ -103,9 +103,9 @@ The API exposes low-cardinality Prometheus metrics at `/system/metrics`, derived
 from persisted job state and never labelled with job IDs. The Helm API Service is
 annotated for Prometheus discovery. Grafana has three dashboards:
 
-- Reliability: completion rate, failures, retries, and p50/p95 duration.
-- Recovery: interruptions, checkpoint freshness, recovery success, and p95
-  recovery time.
+- Reliability: running/queued/failed jobs, checkpoints, recovery success ratio,
+  and p50/p95 completed-job duration.
+- Recovery: interruptions, recovery attempts/successes, and p95 checkpoint age.
 - Cost: Spot and On-Demand runtime, estimated On-Demand baseline, estimated
   savings, and fallback count.
 

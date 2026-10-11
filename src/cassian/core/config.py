@@ -27,7 +27,6 @@ class Settings(BaseSettings):
     embedded_worker_enabled: bool = False
     worker_poll_interval_seconds: float = 1.0
     worker_execution_mode: Literal["local", "kubernetes"] = "local"
-    worker_interruption_poll_seconds: float = Field(default=5.0, gt=0)
     worker_heartbeat_timeout_seconds: int = Field(default=90, gt=0)
     controller_reconcile_interval_seconds: int = Field(default=30, gt=0)
     max_worker_launch_attempts: int = Field(default=3, gt=0)
@@ -60,8 +59,6 @@ class Settings(BaseSettings):
         gt=0,
     )
 
-    default_total_records: int = 200_000
-    default_chunk_size: int = 50_000
 
     @property
     def aws_enabled(self) -> bool:

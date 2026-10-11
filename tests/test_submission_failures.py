@@ -16,9 +16,6 @@ class FailingJobQueue:
     async def receive(self):
         await asyncio.sleep(3600)
 
-    async def ack(self, message) -> None:
-        return None
-
 
 @pytest.mark.asyncio
 async def test_failed_submission_marks_job_as_submission_failed(tmp_path) -> None:

@@ -37,9 +37,6 @@ class WorkerRuntime:
     worker: LocalWorker
 
 
-def build_job_queue(settings: Settings) -> JobQueue:
-    return InMemoryJobQueue()
-
 
 def build_runtime(
     settings: Settings | None = None,
@@ -50,7 +47,7 @@ def build_runtime(
     settings = settings or get_settings()
     job_repository = job_repository or build_job_repository(settings)
     checkpoint_store = checkpoint_store or build_checkpoint_store(settings)
-    job_queue = job_queue or build_job_queue(settings)
+    job_queue = job_queue or InMemoryJobQueue()
 
     job_state = AppState(
         job_repository=job_repository,

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from cassian.domain.models import (
     AttemptStatus,
@@ -43,8 +43,6 @@ class AppState:
         chunk_size: int,
         required_vcpus: int = 2,
         required_memory_gib: float = 4.0,
-        estimated_runtime_hours: float = 6.0,
-        checkpoint_interval_hours: float = 0.5,
         execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
         max_spot_interruptions: int = 2,
     ) -> JobView:
@@ -53,8 +51,6 @@ class AppState:
             chunk_size=chunk_size,
             required_vcpus=required_vcpus,
             required_memory_gib=required_memory_gib,
-            estimated_runtime_hours=estimated_runtime_hours,
-            checkpoint_interval_hours=checkpoint_interval_hours,
             execution_policy=execution_policy,
             max_spot_interruptions=max_spot_interruptions,
         )
@@ -92,12 +88,8 @@ class AppState:
         job = self._require_worker_generation(job_id, worker_generation)
         job.placement_strategy = "operational_policy"
         job.placement_source = source
-        job.placement_instance_type = None
         job.placement_market_type = placement.value
-        job.placement_expected_total_cost = None
-        job.placement_interruption_probability = None
         job.worker_hourly_rate = hourly_rate
-        job.pricing_source = None
         job.on_demand_hourly_rate = on_demand_hourly_rate
         attempt = self._current_attempt(job)
         if attempt is not None:
@@ -242,11 +234,7 @@ class AppState:
         job.worker_heartbeat_at = None
         return self.job_repository.save(job)
 
-    def restore_incomplete_jobs(
-        self,
-        *,
-        requeue_submitting_only: bool,
-    ) -> list[str]:
+    def restore_incomplete_jobs(self) -> list[str]:
         job_ids_to_enqueue: list[str] = []
 
         for job in self.job_repository.list():
@@ -269,10 +257,10 @@ class AppState:
             elif job.processed_records > 0:
                 job.status = JobStatus.RECOVERING
                 job.recovery_count += 1
-                should_enqueue = not requeue_submitting_only
+                should_enqueue = True
             else:
                 job.status = JobStatus.QUEUED
-                should_enqueue = not requeue_submitting_only
+                should_enqueue = True
 
             self.job_repository.save(job)
 
@@ -438,37 +426,6 @@ class AppState:
         job = self._require_worker_generation(job_id, worker_generation)
         job.worker_heartbeat_at = now or datetime.now(UTC)
         return self.job_repository.save(job)
-
-    def find_interrupted_jobs(self) -> list[JobView]:
-        return [
-            job
-            for job in self.job_repository.list()
-            if job.status == JobStatus.INTERRUPTING
-        ]
-
-    def find_stale_worker_jobs(
-        self,
-        *,
-        stale_after: timedelta,
-        now: datetime | None = None,
-    ) -> list[JobView]:
-        current_time = now or datetime.now(UTC)
-        cutoff = current_time - stale_after
-        stale_jobs: list[JobView] = []
-
-        for job in self.job_repository.list():
-            if job.status not in {
-                JobStatus.QUEUED,
-                JobStatus.RUNNING,
-                JobStatus.RECOVERING,
-            }:
-                continue
-
-            last_signal = job.worker_heartbeat_at or job.worker_launch_requested_at
-            if last_signal is not None and last_signal <= cutoff:
-                stale_jobs.append(job)
-
-        return stale_jobs
 
     def _account_worker_runtime(self, job: JobView, *, ended_at: datetime) -> None:
         if (

@@ -120,4 +120,3 @@ class LocalWorker:
                 continue
 
             await self.process_job(message.job_id)
-            await self.job_queue.ack(message)

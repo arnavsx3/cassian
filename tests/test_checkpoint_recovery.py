@@ -1,4 +1,5 @@
 import asyncio
+import json
 
 import pytest
 
@@ -42,15 +43,28 @@ async def test_job_recovers_from_latest_checkpoint(tmp_path) -> None:
     assert checkpointed_job.latest_checkpoint_key is not None
     assert checkpoint_store.load(checkpointed_job.latest_checkpoint_key) is not None
 
+    # An older deployed version persisted these retired prediction fields.
+    # Its checkpointed job must remain resumable after schema cleanup.
+    path = tmp_path / f"{job.job_id}.json"
+    envelope = json.loads(path.read_text())
+    legacy_fields = {
+        "estimated_runtime_hours": 6.0,
+        "checkpoint_interval_hours": 0.5,
+        "placement_expected_total_cost": 1.2,
+        "placement_interruption_probability": 0.1,
+        "placement_instance_type": "legacy-instance",
+        "pricing_source": "retired-catalogue",
+    }
+    envelope["job"].update(legacy_fields)
+    path.write_text(json.dumps(envelope))
+
     recovered_queue = InMemoryJobQueue()
     recovered_state = AppState(
         job_repository=job_repository,
         checkpoint_store=checkpoint_store,
     )
 
-    for job_id in recovered_state.restore_incomplete_jobs(
-        requeue_submitting_only=False
-    ):
+    for job_id in recovered_state.restore_incomplete_jobs():
         await recovered_queue.enqueue(job_id)
 
     recovered_job = recovered_state.get_job(job.job_id)
@@ -84,3 +98,5 @@ async def test_job_recovers_from_latest_checkpoint(tmp_path) -> None:
     assert final_job.checkpoint_count == 3
     assert final_job.result_checksum > checkpointed_job.result_checksum
     assert final_job.recovery_count == 1
+
+    assert not legacy_fields.keys() & final_job.model_dump().keys()

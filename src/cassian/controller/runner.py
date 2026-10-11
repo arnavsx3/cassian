@@ -17,7 +17,7 @@ async def run_controller() -> None:
 
     # The controller owns Kubernetes-mode startup recovery. This happens once
     # per controller process rather than once per API replica.
-    await runtime.job_controller.restore_jobs(requeue_submitting_only=False)
+    await runtime.job_controller.restore_jobs()
 
     stale_after = timedelta(seconds=runtime.settings.worker_heartbeat_timeout_seconds)
 

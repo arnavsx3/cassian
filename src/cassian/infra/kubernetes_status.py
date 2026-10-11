@@ -21,16 +21,6 @@ class KubernetesJobObservation:
     state: KubernetesJobState
     reason: str | None = None
 
-    @property
-    def confirmed_spot_interruption(self) -> bool:
-        if self.reason is None:
-            return False
-        normalized_reason = self.reason.lower()
-        return any(
-            signal in normalized_reason
-            for signal in ("spotinterruption", "preempt", "evict")
-        )
-
 
 class KubernetesJobReader(Protocol):
     def read_namespaced_job(self, *, name: str, namespace: str) -> Any: ...

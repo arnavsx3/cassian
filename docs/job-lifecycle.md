@@ -1,83 +1,90 @@
 # Job lifecycle and safety invariants
 
-## Submission model
+## Submission and placement
 
-Each job has an execution policy:
+Each job uses `spot_preferred` or `on_demand_only`. Spot-preferred work starts
+on Spot and falls back to On-Demand after `max_spot_interruptions`. Ordinary
+workload failures do not increment that counter. `MAX_WORKER_LAUNCH_ATTEMPTS`
+bounds the total number of worker launches, including the initial attempt.
 
-| Policy | Initial placement | Fallback behavior |
-| --- | --- | --- |
-| `spot_preferred` | Spot | On-Demand after the configured Spot interruption limit |
-| `on_demand_only` | On-Demand | Remains On-Demand |
+The API accepts record/chunk counts, CPU/memory requests, execution policy,
+and the Spot interruption limit. Checkpoints are written after every processed
+chunk; `chunk_size` controls their frequency. The retired runtime prediction
+and hourly checkpoint interval fields do not control execution.
 
-The fallback threshold counts confirmed Spot interruptions, not ordinary workload
-failures. Workload failures follow a separate bounded retry policy.
-
-## States
-
-The target lifecycle is:
+## Implemented states
 
 ```text
-SUBMITTED -> SCHEDULED -> RUNNING -> SUCCEEDED
-                 |           |
-                 |           +-> INTERRUPTED -> RECOVERING -> SCHEDULED
-                 |           +-> FAILED ------> RETRYING ---> SCHEDULED
-                 |
-                 +-----------------------------> FAILED
+SUBMITTING -> QUEUED -> RUNNING -> COMPLETED
+     |                    |
+     +-> SUBMISSION_FAILED+-> INTERRUPTING -> RECOVERING -> COMPLETED
+                          +----------------> RECOVERING -> COMPLETED
+                                                |
+                                                +-> FAILED (launch limit)
 ```
 
-Cancellation may move any non-terminal state to `CANCELLED`. `SUCCEEDED`,
-`FAILED`, and `CANCELLED` are terminal.
+`SUBMISSION_FAILED` records an initial dispatch error; submission returns HTTP
+503 and the reconciler does not retry that state. Startup restoration can return
+incomplete records to `QUEUED` or `RECOVERING`. A replacement that resumes
+existing progress remains `RECOVERING` while processing.
 
-An interrupted attempt is not a failed job. The job becomes terminal only after
-successful completion, explicit cancellation, or exhaustion of its retry policy.
+`COMPLETED`, `FAILED`, and `ABANDONED` jobs are excluded from automatic recovery.
+`POST /jobs/{job_id}/abandon` marks work `ABANDONED`, closes the current attempt
+as `cancelled`, and advances its generation. It does not delete the Kubernetes
+Job; the stale worker stops when its next state update is fenced. Completed
+jobs cannot be abandoned.
 
-## Generations and attempts
+An attempt's status is separate from the job status: `pending`, `running`,
+`interrupted`, `succeeded`, `failed`, or `cancelled`. An interrupted or failed
+attempt can therefore be followed by a successful replacement without making
+the overall job terminal.
 
-Generation starts at one and increases before every replacement attempt. A
-generation identifies the only attempt allowed to mutate current job progress.
-The attempt history remains append-only for recovery and cost analysis.
+## Generations and persistence
 
-The following conditional check protects every worker-originated state update:
+The first Kubernetes attempt uses generation one. Every replacement increments
+the generation before launch and appends a new attempt record. The embedded
+local development worker uses generation zero.
 
-```text
-stored active_generation == worker generation
-```
-
-This prevents a delayed pod from overwriting progress or completion recorded by a
-replacement.
+Worker updates first check that the supplied generation matches the stored job.
+The repository then saves only if the persisted storage version has not changed.
+Together these checks fence stale workers and reject concurrent writes. A
+DynamoDB record stores both the active generation and version alongside the job
+payload.
 
 ## Checkpoint contract
 
-A checkpoint contains workload progress, a deterministic integrity value, job ID,
-generation, sequence, creation time, and schema version. Writing a checkpoint is
-safe to retry. Publishing it as the latest checkpoint requires a generation-fenced
-DynamoDB update.
+A checkpoint contains workload progress, a deterministic checksum, job ID,
+generation, sequence, creation time, and schema version. S3 objects are immutable
+by generation and sequence. Repeating an identical write is safe; conflicting
+content at the same key is rejected. Only a fenced job-state update can publish
+that key as the latest accepted checkpoint.
 
-A replacement worker resumes the latest accepted checkpoint. If none exists, it
-starts from zero. Completion is reported only after the final workload result is
-durable.
+A replacement loads the accepted checkpoint and verifies its job ID and progress
+against the job record. If no checkpoint exists, it starts from zero. Completion
+is persisted after the final chunk's checkpoint is durable. The standalone worker
+responds to SIGTERM by preserving completed chunk progress, recording the
+interruption, and exiting non-zero so Kubernetes does not report success.
 
 ## Reconciliation
 
-The reconciler continuously compares DynamoDB state with Kubernetes Job state.
-For each non-terminal job it:
+The controller's `KubernetesReconciler` reads persisted jobs and Kubernetes Job
+status. It recovers missing/failed Jobs and running workers with stale heartbeats.
+Pending Jobs are allowed to wait for capacity without being treated as stale.
+Failure classification checks both the Kubernetes reason and the active attempt's
+placement before counting a Spot interruption.
 
-1. verifies whether the active Kubernetes Job exists and is progressing;
-2. classifies a missing, terminated, or timed-out attempt;
-3. records the attempt outcome exactly once;
-4. chooses Spot or On-Demand from policy and interruption count;
-5. increments the generation with a conditional update; and
-6. creates the deterministically named replacement Job.
-
-Repeated reconciliation is safe. A deterministic Job name plus DynamoDB
-conditional writes prevents duplicate active attempts.
+Recovery records the prior attempt's outcome, chooses the next placement,
+increments the generation within the launch limit, and creates the deterministic
+replacement Job. A name conflict is accepted only if the existing Job's Cassian
+identity labels match. The API does not perform startup recovery in Kubernetes
+mode; the controller owns it.
 
 ## Core invariants
 
 - At most one generation may update a job.
-- At most one Kubernetes Job is active for a job generation.
-- Terminal jobs are never retried automatically.
-- Checkpoint progress never moves backward.
-- Spot fallback is deterministic and visible in job history.
+- Deterministic Job names prevent duplicate Jobs for the same generation.
+- Completed, failed, and abandoned jobs are not automatically retried.
+- A replacement resumes the latest accepted checkpoint.
+- Spot fallback follows the interruption limit and remains visible in attempts.
 - A worker interruption cannot silently become success.
-- Metrics are derived from persisted transitions, so restarts do not erase proof.
+- Metrics derive from persisted state and attempt timestamps.

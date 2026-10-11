@@ -15,7 +15,6 @@ from cassian.infra.queueing import InMemoryJobQueue
 async def test_health(tmp_path) -> None:
     app = create_app(
         settings=Settings(
-            queue_backend="memory",
             checkpoint_backend="filesystem",
             embedded_worker_enabled=True,
             worker_execution_mode="local",
@@ -38,7 +37,6 @@ async def test_health(tmp_path) -> None:
 async def test_runtime_endpoint(tmp_path) -> None:
     app = create_app(
         settings=Settings(
-            queue_backend="memory",
             checkpoint_backend="filesystem",
             embedded_worker_enabled=False,
             worker_execution_mode="local",
@@ -52,6 +50,7 @@ async def test_runtime_endpoint(tmp_path) -> None:
         transport = ASGITransport(app=app)
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             response = await client.get("/system/runtime")
+            assert (await client.get("/system/queue")).status_code == 404
 
     assert response.status_code == 200
     assert response.json() == {
@@ -67,7 +66,6 @@ async def test_runtime_endpoint(tmp_path) -> None:
 async def test_metrics_endpoint_exposes_low_cardinality_job_metrics(tmp_path) -> None:
     app = create_app(
         settings=Settings(
-            queue_backend="memory",
             checkpoint_backend="filesystem",
             embedded_worker_enabled=False,
             worker_execution_mode="local",
@@ -93,7 +91,6 @@ async def test_metrics_endpoint_exposes_low_cardinality_job_metrics(tmp_path) ->
 async def test_job_flows_to_completion(tmp_path) -> None:
     app = create_app(
         settings=Settings(
-            queue_backend="memory",
             checkpoint_backend="filesystem",
             embedded_worker_enabled=True,
             worker_execution_mode="local",
@@ -131,7 +128,6 @@ async def test_job_flows_to_completion(tmp_path) -> None:
 async def test_job_accepts_execution_policy(tmp_path) -> None:
     app = create_app(
         settings=Settings(
-            queue_backend="memory",
             checkpoint_backend="filesystem",
             embedded_worker_enabled=False,
             worker_execution_mode="local",

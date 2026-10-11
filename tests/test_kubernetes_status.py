@@ -60,7 +60,7 @@ def test_inspector_reports_active_job() -> None:
     assert observation.state == KubernetesJobState.RUNNING
 
 
-def test_inspector_reports_failed_job_and_confirms_spot_interruption() -> None:
+def test_inspector_reports_failed_job_and_its_reason() -> None:
     observation = KubernetesJobInspector(
         StubClient(
             Job(
@@ -79,7 +79,7 @@ def test_inspector_reports_failed_job_and_confirms_spot_interruption() -> None:
     ).inspect(name="cassian-worker-job-1")
 
     assert observation.state == KubernetesJobState.FAILED
-    assert observation.confirmed_spot_interruption is True
+    assert observation.reason == "SpotInterruption"
 
 
 def test_inspector_keeps_workload_failure_separate_from_spot_interruption() -> None:
@@ -101,4 +101,4 @@ def test_inspector_keeps_workload_failure_separate_from_spot_interruption() -> N
     ).inspect(name="cassian-worker-job-1")
 
     assert observation.state == KubernetesJobState.FAILED
-    assert observation.confirmed_spot_interruption is False
+    assert observation.reason == "Error"

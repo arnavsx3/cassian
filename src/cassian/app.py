@@ -32,9 +32,7 @@ def create_app(
         # Letting every API replica rewrite incomplete DynamoDB jobs on startup
         # races the controller's optimistic version writes.
         if runtime.settings.worker_execution_mode != "kubernetes":
-            await runtime.job_controller.restore_jobs(
-                requeue_submitting_only=False
-            )
+            await runtime.job_controller.restore_jobs()
 
         should_start_embedded_worker = (
             runtime.settings.embedded_worker_enabled
@@ -52,8 +50,6 @@ def create_app(
 
     app = FastAPI(title="Cassian", version="0.1.0", lifespan=lifespan)
     app.state.settings = runtime.settings
-    app.state.job_state = runtime.job_state
-    app.state.job_queue = runtime.job_queue
     app.state.job_controller = runtime.job_controller
     app.state.prometheus_metrics = CassianPrometheusMetrics()
 

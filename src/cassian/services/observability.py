@@ -119,10 +119,6 @@ def build_fleet_overview(
         total_recoveries=sum(job.recovery_count for job in job_list),
         total_spot_interruptions=sum(job.spot_interruption_count for job in job_list),
         active_worker_count=len(active_worker_ids),
-        estimated_placement_cost=round(
-            sum(job.placement_expected_total_cost or 0.0 for job in job_list),
-            6,
-        ),
         observed_worker_runtime_seconds=round(
             sum(job.worker_runtime_seconds for job in job_list),
             3,

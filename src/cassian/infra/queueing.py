@@ -6,13 +6,11 @@ from typing import Protocol
 @dataclass(slots=True)
 class QueueMessage:
     job_id: str
-    receipt_handle: str | None = None
 
 
 class JobQueue(Protocol):
     async def enqueue(self, job_id: str) -> None: ...
     async def receive(self) -> QueueMessage | None: ...
-    async def ack(self, message: QueueMessage) -> None: ...
 
 
 class InMemoryJobQueue:
@@ -24,6 +22,3 @@ class InMemoryJobQueue:
 
     async def receive(self) -> QueueMessage | None:
         return await self._queue.get()
-
-    async def ack(self, message: QueueMessage) -> None:
-        return None

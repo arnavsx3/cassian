@@ -64,8 +64,6 @@ class JobCreate(BaseModel):
     chunk_size: int = Field(default=50_000, gt=0)
     required_vcpus: int = Field(default=2, gt=0)
     required_memory_gib: float = Field(default=4.0, gt=0)
-    estimated_runtime_hours: float = Field(default=6.0, gt=0)
-    checkpoint_interval_hours: float = Field(default=0.5, gt=0)
     execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED
     max_spot_interruptions: int = Field(default=2, gt=0)
 
@@ -93,7 +91,6 @@ class FleetOverview(BaseModel):
     total_recoveries: int
     total_spot_interruptions: int
     active_worker_count: int
-    estimated_placement_cost: float
     observed_worker_runtime_seconds: float
     estimated_observed_worker_cost: float
     spot_runtime_seconds: float
@@ -114,8 +111,6 @@ class JobView(BaseModel):
     chunk_size: int
     required_vcpus: int
     required_memory_gib: float
-    estimated_runtime_hours: float
-    checkpoint_interval_hours: float
     execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED
     max_spot_interruptions: int = Field(default=2, gt=0)
     processed_records: int
@@ -138,7 +133,6 @@ class JobView(BaseModel):
     estimated_worker_compute_cost: float = 0.0
     worker_hourly_rate: float | None = None
     worker_runtime_accounted_generation: int = 0
-    pricing_source: str | None = None
     on_demand_hourly_rate: float | None = Field(default=None, ge=0)
     spot_interruption_count: int = 0
     last_spot_interruption_at: datetime | None = None
@@ -146,10 +140,7 @@ class JobView(BaseModel):
     attempts: list[JobAttempt] = Field(default_factory=list)
     placement_strategy: str | None = None
     placement_source: str | None = None
-    placement_instance_type: str | None = None
     placement_market_type: str | None = None
-    placement_expected_total_cost: float | None = None
-    placement_interruption_probability: float | None = None
     failure_reason: str | None = None
     failed_at: datetime | None = None
     storage_version: int = Field(default=0, exclude=True)
@@ -162,8 +153,6 @@ class JobView(BaseModel):
         chunk_size: int,
         required_vcpus: int = 2,
         required_memory_gib: float = 4.0,
-        estimated_runtime_hours: float = 6.0,
-        checkpoint_interval_hours: float = 0.5,
         execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
         max_spot_interruptions: int = 2,
     ) -> "JobView":
@@ -174,8 +163,6 @@ class JobView(BaseModel):
             chunk_size=chunk_size,
             required_vcpus=required_vcpus,
             required_memory_gib=required_memory_gib,
-            estimated_runtime_hours=estimated_runtime_hours,
-            checkpoint_interval_hours=checkpoint_interval_hours,
             execution_policy=execution_policy,
             max_spot_interruptions=max_spot_interruptions,
             processed_records=0,

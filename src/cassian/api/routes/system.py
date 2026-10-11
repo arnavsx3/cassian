@@ -6,11 +6,6 @@ from cassian.services.observability import build_fleet_overview
 router = APIRouter(prefix="/system", tags=["system"])
 
 
-@router.get("/queue")
-async def queue_config(request: Request) -> dict[str, str]:
-    settings = request.app.state.settings
-    return {"backend": settings.queue_backend}
-
 
 @router.get("/checkpoints")
 async def checkpoint_config(request: Request) -> dict[str, str]:
