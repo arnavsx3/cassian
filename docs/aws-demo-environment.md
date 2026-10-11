@@ -164,6 +164,13 @@ its contents, the remaining `cassian-jobs` SQS queue, and the EKS CloudWatch
 log group. The account's old Aurora snapshot `database-1-final-snapshot` was
 also deleted; that snapshot was not part of Cassian.
 
+The final account sweep on 2026-10-11 checked all 17 enabled regions and found
+no remaining billable resources in the checked services. EKS clusters, live
+EC2 instances, EBS volumes/snapshots, ECR repositories, S3 buckets, DynamoDB
+tables/backups, RDS databases/snapshots, load balancers, NAT gateways, public-IP
+allocations, CloudWatch log groups/alarms, SQS queues, Auto Scaling groups, and
+active Spot requests were absent. The local Jenkins agent was confirmed offline.
+
 The VPC, subnets, Internet Gateway, IAM roles/policies, and OIDC providers were
 retained because they have no standing resource charges and support rebuilding.
 Local Docker images and the checked-in configuration and validation evidence
