@@ -1,9 +1,6 @@
 .git
-.github
 .venv
-data
 outputs
-scripts
 .pytest_cache
 .ruff_cache
 __pycache__

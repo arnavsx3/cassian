@@ -7,7 +7,6 @@ changes must preserve.
 | --- | --- |
 | [Architecture](architecture.md) | Component responsibilities and data flows |
 | [Job lifecycle](job-lifecycle.md) | State transitions, generations, recovery, and fallback |
-| [Migration plan](migration-plan.md) | Ordered, testable path from the prototype to EKS |
 | [Delivery pipeline](delivery.md) | Jenkins verification, scanning/publishing images, and Argo CD deployment |
 | [AWS demo environment](aws-demo-environment.md) | Actual EKS configuration and remaining cloud setup |
 | [EKS recovery demonstration](demo.md) | Safe interruption demo and evidence checklist |

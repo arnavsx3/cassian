@@ -22,10 +22,10 @@ The root `Jenkinsfile` defines a Multibranch Pipeline:
 Stages run sequentially. A failed verification, scan, or push prevents release
 promotion. Jenkins does not run `helm upgrade` or deploy to EKS.
 
-Trivy is retained from the previous GitHub Actions workflow. The scan fails on
+The Trivy scan fails on
 HIGH or CRITICAL vulnerabilities with an available fix (`--ignore-unfixed`).
 Both images must pass before either is published. Keep the agent's Trivy version
-fixed and review upgrades; the previous workflow used `0.57.1`.
+fixed and review upgrades.
 
 ## Jenkins setup
 
@@ -93,9 +93,8 @@ live-state self-healing are not enabled. There is no Jenkinsfile on `deploy`,
 so release commits do not create another Jenkins pipeline.
 
 Check the Application in Argo CD for `Synced` and `Healthy`, then verify the API
-and submit a small job. Replace any GitHub Actions required checks in branch
-protection with the replacement Jenkins check after it passes. The old workflows
-are removed from this repository.
+and submit a small job. Configure branch protection to require the Jenkins check
+after it passes.
 
 Changing the release image values affects newly created worker attempts; existing
 Jobs keep their image. Release compatible worker/checkpoint changes together.
