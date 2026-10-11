@@ -84,17 +84,19 @@ cluster.
 
 ## Phase 5 — provision AWS and delivery automation
 
-Status: in progress. The repository now has pinned GitHub Actions workflows for
-verification and an OIDC-gated ECR/Helm delivery flow. Cloud resources and IAM
-trust relationships remain environment-owned prerequisites.
-The EKS demo cluster and its separate Spot/On-Demand managed node groups are
-active; its exact configuration and outstanding resources are recorded in
+Status: in progress. Jenkins pipeline definitions replace GitHub Actions for
+verification, Trivy scanning, and ECR publishing; Argo CD deploys the chart and
+image digests from the Git release branch. Live delivery validation requires
+configured Jenkins and Argo CD instances. Cloud resources and IAM trust
+relationships remain environment-owned prerequisites.
+The EKS demo cluster and its Spot/On-Demand managed node groups were
+decommissioned after validation; their configuration is recorded in
 [AWS demo environment](aws-demo-environment.md).
 
-- Provision EKS, Spot and On-Demand managed node groups, DynamoDB, S3, ECR, OIDC,
+- Provision EKS, Spot and On-Demand managed node groups, DynamoDB, S3, ECR,
   and least-privilege IRSA roles.
-- Add GitHub Actions for tests, lint, Trivy, image publication, and Helm deployment.
-- Pin actions and images to immutable versions or digests.
+- Use Jenkins for tests, lint, Trivy, and image publication; use Argo CD for CD.
+- Deploy images by immutable digest.
 
 Exit condition: a commit can produce scanned images and an authenticated Helm
 deployment without stored AWS keys.

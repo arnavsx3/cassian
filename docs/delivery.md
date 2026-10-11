@@ -1,45 +1,105 @@
 # Delivery pipeline
 
-Cassian's GitHub Actions workflows keep build credentials short-lived and deploy
-immutable images only. They do not provision cloud resources; EKS, ECR,
-DynamoDB, S3, GitHub OIDC, and IRSA must already be configured for the target
-environment.
+Jenkins handles CI and image publication. Argo CD handles CD using the existing
+Helm chart. EKS, ECR, DynamoDB, S3, and the application's workload identities
+remain existing prerequisites; this pipeline does not provision infrastructure.
 
-## Continuous verification
+## Jenkins stages
 
-`.github/workflows/verify.yml` runs on pull requests and `main`. It installs
-the locked Python dependencies, runs Ruff and the test suite, and renders the
-Helm chart with its base, demo, and production overlays.
+The root `Jenkinsfile` defines a Multibranch Pipeline:
 
-## Publishing and deployment
+1. Checkout the source commit.
+2. Install locked dependencies with `uv sync --all-groups --frozen`.
+3. Run Ruff.
+4. Run pytest and publish its JUnit report. Tests use fake AWS credentials.
+5. Lint and render the base, demo, and production Helm values.
+6. On `main`, when `RELEASE_ENABLED` is true, build the API and worker images.
+7. Scan both local images with Trivy.
+8. Push the scanned images to ECR and resolve their registry digests.
+9. Publish the tested chart, environment values, and both image digests together
+   to the repository's `deploy` branch.
 
-`.github/workflows/release.yml` is deliberately inert until the repository
-variable `DEPLOY_ENABLED` is set to `true`. It uses GitHub OIDC to assume
-`AWS_DEPLOY_ROLE_ARN`; it never reads AWS access keys from GitHub secrets.
+Stages run sequentially. A failed verification, scan, or push prevents release
+promotion. Jenkins does not run `helm upgrade` or deploy to EKS.
 
-Set these repository variables before enabling it:
+Trivy is retained from the previous GitHub Actions workflow. The scan fails on
+HIGH or CRITICAL vulnerabilities with an available fix (`--ignore-unfixed`).
+Both images must pass before either is published. Keep the agent's Trivy version
+fixed and review upgrades; the previous workflow used `0.57.1`.
 
-| Variable | Purpose |
-| --- | --- |
-| `AWS_DEPLOY_ROLE_ARN` | Deploy role trusted by this repository's GitHub OIDC subject. |
-| `AWS_REGION` | Region containing ECR and the EKS cluster. |
-| `ECR_API_REPOSITORY` | Existing ECR repository for the API/control-plane image. |
-| `ECR_WORKER_REPOSITORY` | Existing ECR repository for the worker image. |
-| `EKS_CLUSTER_NAME` | Existing EKS cluster name. |
-| `HELM_VALUES_FILE` | Path in the repository to a non-secret production Helm values file. |
-| `DEPLOY_ENABLED` | Set exactly to `true` only after the preceding values and IAM are ready. |
+## Jenkins setup
 
-Use a protected GitHub `production` environment to require approval before the
-deployment job runs. The deploy role needs ECR push permissions and EKS access;
-Kubernetes RBAC then limits it to the Cassian namespace. The workflow builds
-both images, scans their pushed digests with Trivy, and passes those exact
-digests to Helm. A vulnerable image is never deployed.
+Use a Linux agent with Python 3.12+, uv, Git, Helm, Docker with a working daemon,
+the AWS CLI, and Trivy installed. Use a standard Jenkins installation with
+Pipeline, Git, GitHub Branch Source, Credentials Binding, and JUnit plugins.
 
-Every third-party action is pinned to a reviewed commit SHA; Trivy itself is
-requested at a fixed release version. Update either only after reviewing the
-upstream release and its integrity information.
+Create a Multibranch Pipeline for `https://github.com/arnavsx3/cassian.git`, using
+the root `Jenkinsfile`, and enable discovery of `main` and pull requests.
+Use a GitHub webhook or periodic branch indexing to trigger builds. Configure
+the Git tool as `Default` for the Git credential binding.
 
-The `HELM_VALUES_FILE` must not contain static AWS credentials. It should hold
-only non-secret environment settings, including real DynamoDB/S3 names, IRSA
-role annotations, and node selectors. Follow
-[monitoring setup](monitoring.md) for the monitoring companion releases.
+The agent needs an existing AWS credential provider that can publish to ECR
+(for example, an attached instance role). AWS credentials stay outside the
+repository. Configure a Jenkins username/password credential named
+`cassian-github`, with the GitHub username and a token as the password, to allow
+the release stage to push to this repository. This credential is bound only
+during release publication. Use Jenkins' trusted-source policy for fork PRs;
+do not run untrusted pipelines on an agent with publishing credentials.
+
+The pipeline parameters are:
+
+| Parameter | Default | Purpose |
+| --- | --- | --- |
+| `RELEASE_ENABLED` | `false` | Enable image publication and release promotion on `main`. |
+| `AWS_REGION` | `us-east-1` | Region of the existing ECR repositories. |
+| `ECR_API_REPOSITORY` | `cassian-api` | API/controller repository name. |
+| `ECR_WORKER_REPOSITORY` | `cassian-worker` | Worker repository name. |
+| `HELM_VALUES_FILE` | `charts/cassian/values-cassian-demo.yaml` | Non-secret environment values. |
+| `GITHUB_CREDENTIALS_ID` | `cassian-github` | Repository write credential. |
+
+The AWS account ID is read from the agent's current AWS identity. The default
+demo overlay records a deleted environment: recreate the required resources and
+update the overlay before enabling releases, or select values for another
+existing environment. See [AWS demo environment](aws-demo-environment.md).
+
+Run the first build with release disabled to initialize the job parameters.
+Then use **Build with Parameters** and enable `RELEASE_ENABLED` for a release.
+Once the environment is ready for automatic releases on `main`, change its
+default to true in the `Jenkinsfile` and commit that change.
+
+## Argo CD deployment
+
+Install Argo CD in the target cluster, then complete one successful Jenkins
+release to create the `deploy` branch. Apply the Application once:
+
+```bash
+kubectl apply -f deploy/argocd/application.yaml
+```
+
+It follows `deploy`, where `ci/promote-release.sh` publishes:
+
+```text
+chart/                      Validated copy of charts/cassian
+  values-environment.yaml   Selected non-secret environment values
+  values-release.yaml       API/controller and worker image digests
+SOURCE_COMMIT               Source revision that produced the release
+```
+
+Argo CD renders the chart with production, environment, then release values.
+It automatically syncs new releases into the `cassian` namespace. The API and
+controller share the API digest, and new worker Jobs use the worker digest.
+Cassian continues to manage individual worker Jobs. Automatic pruning and
+live-state self-healing are not enabled. There is no Jenkinsfile on `deploy`,
+so release commits do not create another Jenkins pipeline.
+
+Check the Application in Argo CD for `Synced` and `Healthy`, then verify the API
+and submit a small job. Replace any GitHub Actions required checks in branch
+protection with the replacement Jenkins check after it passes. The old workflows
+are removed from this repository.
+
+Changing the release image values affects newly created worker attempts; existing
+Jobs keep their image. Release compatible worker/checkpoint changes together.
+To redeploy an earlier release, revert the corresponding commit on `deploy`.
+
+The repository contains the pipeline definitions; live Jenkins builds, ECR
+publication, and Argo CD sync still require the configured external services.

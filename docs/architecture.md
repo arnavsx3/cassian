@@ -113,10 +113,10 @@ Job IDs belong in logs and traces, not metric labels.
 
 ## Security boundaries
 
-- GitHub Actions assumes a deploy role through GitHub OIDC.
+- Jenkins uses its agent's configured AWS identity to publish images to ECR;
+  Argo CD applies the release chart inside the cluster.
 - Pods access DynamoDB or S3 through separate least-privilege IRSA roles.
-- No long-lived AWS credentials are stored in GitHub, images, Helm values, or
-  Kubernetes Secrets.
+- No AWS credentials are committed to the repository, images, or Helm values.
 - The API service account can mutate only Cassian Jobs in its namespace.
 - The reconciler has the same namespace-scoped Job permission; the worker
   service account is deliberately excluded from Kubernetes RBAC.
@@ -126,6 +126,8 @@ Job IDs belong in logs and traces, not metric labels.
 
 ## Deployment flow
 
-GitHub Actions runs tests and linting, scans images with Trivy, builds immutable
-API and worker images, pushes them to ECR, and deploys exact image digests through
-Helm. Infrastructure provisioning is kept separate from application deployment.
+Jenkins runs tests, linting, and Helm validation, builds API and worker images,
+scans both with Trivy, and pushes them to ECR. It publishes a tested chart and
+exact image digests to the Git `deploy` branch. Argo CD renders that Helm chart
+and syncs it to EKS. Infrastructure provisioning remains separate from delivery.
+See [Delivery pipeline](delivery.md) for setup and stage details.

@@ -82,7 +82,7 @@ pipeline {
                     steps {
                         script {
                             def account = sh(returnStdout: true,
-                                script: 'aws sts get-caller-identity --query Account --output text').trim()
+                                script: 'aws sts get-caller-identity --region "$AWS_REGION" --query Account --output text').trim()
                             env.ECR_REGISTRY = "${account}.dkr.ecr.${params.AWS_REGION}.amazonaws.com"
                             env.API_REPOSITORY = "${env.ECR_REGISTRY}/${params.ECR_API_REPOSITORY}"
                             env.WORKER_REPOSITORY = "${env.ECR_REGISTRY}/${params.ECR_WORKER_REPOSITORY}"

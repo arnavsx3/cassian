@@ -2,7 +2,6 @@
 
 ---
 
-[![Verify](https://github.com/arnavsx3/cassian/actions/workflows/verify.yml/badge.svg)](https://github.com/arnavsx3/cassian/actions/workflows/verify.yml)
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Kubernetes Jobs](https://img.shields.io/badge/Kubernetes-Jobs-326CE5?logo=kubernetes&logoColor=white)
 ![Amazon EKS](https://img.shields.io/badge/Amazon-EKS-FF9900?logo=amazon-eks&logoColor=white)
@@ -19,8 +18,9 @@ configured interruption limit is reached, the replacement moves to On-Demand
 capacity instead of gambling on another Spot attempt.
 
 It is deliberately complete as an operational exercise: the application is
-tested, containerised, published to ECR, deployed to EKS through Helm and
-GitHub Actions, and observed through Prometheus and Grafana. The recovery path
+tested, containerised, published to ECR, and observed through Prometheus and
+Grafana. Delivery is defined by Jenkins for CI and Argo CD for Helm-based CD
+to EKS. The recovery path
 was validated with a real controlled node drain—not a simulated retry.
 
 ## What makes Cassian useful
@@ -33,8 +33,8 @@ was validated with a real controlled node drain—not a simulated retry.
   worker from overwriting the live job after a recovery.
 - **Operational proof:** Kubernetes placement, append-only attempt history,
   checkpoint continuity, and Grafana metrics all make the recovery visible.
-- **No static AWS credentials:** GitHub Actions uses OIDC and Pods use EKS
-  IRSA, keeping AWS permissions scoped and short-lived.
+- **Workload identity:** Pods use EKS IRSA for AWS access. Jenkins uses the
+  AWS credential provider configured on its agent.
 
 ## Architecture
 
@@ -55,8 +55,10 @@ flowchart TB
     end
 
     Drain[Node drain / Spot interruption] -->|SIGTERM| Spot
-    GitHub[GitHub Actions + OIDC] --> ECR[Amazon ECR]
-    GitHub -->|Helm deploy| EKS
+    Jenkins[Jenkins CI] --> ECR[Amazon ECR]
+    Jenkins -->|tested chart + image digests| Git[Git deploy branch]
+    Git --> Argo[Argo CD]
+    Argo -->|deploy chart| EKS
 ```
 
 ## Real recovery demonstration
@@ -146,14 +148,16 @@ recovery counters alongside checkpoint freshness.
 | Work orchestration | Kubernetes Jobs on Amazon EKS |
 | Durable job state | Amazon DynamoDB |
 | Checkpoints | Amazon S3 |
-| Container delivery | Docker, Amazon ECR, Helm, GitHub Actions |
-| Workload identity | GitHub OIDC and EKS IRSA |
+| Container delivery | Docker, Jenkins, Trivy, Amazon ECR, Helm, Argo CD |
+| Workload identity | EKS IRSA |
 | Observability | Prometheus and Grafana |
 
 ## Repository map
 
 ```text
 charts/cassian/          Helm chart, demo overlay, and Grafana dashboards
+ci/                      Release-branch publication helper
+deploy/argocd/           Argo CD application
 deploy/monitoring/       Prometheus/Grafana stack values
 docs/                    Architecture, deployment records, runbooks, and evidence
 src/cassian/
@@ -193,7 +197,7 @@ botocore stubs and does not contact AWS.
 - [AWS demo configuration and decommissioning record](docs/aws-demo-environment.md)
 - [EKS recovery runbook](docs/demo.md)
 - [Helm, Prometheus, and Grafana setup](docs/monitoring.md)
-- [GitHub Actions delivery pipeline](docs/delivery.md)
+- [Jenkins and Argo CD delivery pipeline](docs/delivery.md)
 - [Architecture decisions](docs/decisions/README.md)
 
 ## License
