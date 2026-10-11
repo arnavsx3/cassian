@@ -159,6 +159,7 @@ charts/cassian/          Helm chart, demo overlay, and Grafana dashboards
 ci/                      Release snapshot publication and checks
 deploy/argocd/           Argo CD application
 deploy/monitoring/       Prometheus/Grafana stack values
+deploy/release/          Tested chart snapshot and image digests on main
 docs/                    Architecture, deployment records, runbooks, and evidence
 src/cassian/
 ├── api/                 FastAPI routes
@@ -172,7 +173,9 @@ tests/                   Behavioural and recovery tests
 
 ## Local development
 
-Requirements: Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Git, and Helm
+(the release promotion tests use temporary local Git repositories and render the
+Helm chart).
 
 ```bash
 uv sync --all-groups
