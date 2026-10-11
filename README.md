@@ -63,10 +63,10 @@ flowchart TB
 
 ## Real recovery demonstration
 
-The screenshots below are from the disposable EKS demonstration environment.
-The environment was deliberately destroyed after validation to avoid ongoing
-AWS cost; the infrastructure configuration and runbook remain in
-[the docs](docs/aws-demo-environment.md).
+The screenshots below record the 2026-10-10 EKS demonstration. That environment
+was decommissioned after validation and restored on 2026-10-11 for Jenkins and
+Argo CD. See [the current validation record](docs/delivery-validation.md) and
+[the infrastructure runbook](docs/aws-demo-environment.md).
 
 ### 1. Dedicated capacity pools
 

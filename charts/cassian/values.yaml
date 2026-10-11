@@ -80,5 +80,4 @@ pricing:
   onDemandWorkerHourlyRate: ""
 
 kubernetes:
-  namespace: cassian
   workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:latest

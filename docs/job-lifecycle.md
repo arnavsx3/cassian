@@ -14,14 +14,17 @@ and hourly checkpoint interval fields do not control execution.
 
 ## Implemented states
 
-```text
-SUBMITTING -> QUEUED -> RUNNING -> COMPLETED
-     |                    |
-     +-> SUBMISSION_FAILED+-> INTERRUPTING -> RECOVERING -> COMPLETED
-                          +----------------> RECOVERING -> COMPLETED
-                                                |
-                                                +-> FAILED (launch limit)
-```
+| Transition | Trigger |
+| --- | --- |
+| `SUBMITTING -> QUEUED` | Submission is accepted for dispatch |
+| `SUBMITTING/QUEUED -> SUBMISSION_FAILED` | Initial dispatch raises an error |
+| `QUEUED -> RUNNING` | Worker starts without prior progress |
+| `RUNNING/RECOVERING -> INTERRUPTING` | Worker records termination |
+| `INTERRUPTING -> RECOVERING` | Controller launches a replacement |
+| `QUEUED/RUNNING/RECOVERING -> RECOVERING` | Missing, failed, or stale attempt is replaced |
+| `RUNNING/RECOVERING -> COMPLETED` | Final checkpoint and state are persisted |
+| `QUEUED/RECOVERING -> FAILED` | Worker launch limit is exhausted |
+| Any non-completed state `-> ABANDONED` | Operator abandons the job |
 
 `SUBMISSION_FAILED` records an initial dispatch error; submission returns HTTP
 503 and the reconciler does not retry that state. Startup restoration can return

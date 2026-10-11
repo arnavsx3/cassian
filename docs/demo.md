@@ -11,8 +11,9 @@ group.
 - DynamoDB, S3, ECR, IRSA, the Spot and On-Demand node groups, Prometheus, and
   Grafana are healthy. AWS Node Termination Handler is not required for EKS
   managed node groups; EKS performs the managed-node interruption handling.
-- The deployed Helm `SPOT_WORKER_HOURLY_RATE` and
-  `ON_DEMAND_WORKER_HOURLY_RATE` values match the worker node-group rates.
+- For cost estimates, set `SPOT_WORKER_HOURLY_RATE` and
+  `ON_DEMAND_WORKER_HOURLY_RATE` to actual worker node-group rates. Leave them
+  unset when unknown; recovery validation does not require pricing.
 - The cluster context targets the non-production demo cluster:
 
 ```bash
@@ -94,8 +95,9 @@ On-Demand, and the job completes.
 
 ## Recorded demonstration evidence
 
-The disposable `cassian-demo` environment was validated and then decommissioned
-on 2026-10-10. The final evidence is retained in
+The original `cassian-demo` demonstration was validated and then decommissioned
+on 2026-10-10. The environment was restored and revalidated on 2026-10-11; see
+[Delivery validation](delivery-validation.md). Original screenshot evidence is retained in
 [`images/demo`](images/demo/):
 
 - `01-cluster-capacity.png`: dedicated Spot and On-Demand nodes.

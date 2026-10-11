@@ -5,7 +5,7 @@
 
 ## Context
 
-The prototype chooses an instance using a curated interruption-probability and
+The prototype chose an instance using a curated interruption-probability and
 pricing catalogue. That data is not an AWS guarantee and makes the platform look
 predictive without a trustworthy live model.
 
@@ -20,5 +20,5 @@ Kubernetes and AWS capacity configuration.
 
 - Placement is explainable, deterministic, and testable.
 - Cost claims are based on observed runtime and documented estimates.
-- The placement catalogue, risk strategy, and simulator can be retired after
-  observability covers the same learning goals with real execution data.
+- The placement catalogue, risk strategy, simulator, and unused prediction
+  fields are retired. Observability uses real execution data.

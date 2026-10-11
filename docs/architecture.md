@@ -42,7 +42,7 @@ S3 stores only the workload state required to resume execution. Checkpoints are
 immutable by generation and sequence, for example:
 
 ```text
-s3://<bucket>/jobs/<job-id>/generations/<generation>/checkpoints/<sequence>.json
+s3://<bucket>/cassian/checkpoints/jobs/<job-id>/generations/<generation>/checkpoints/<sequence>.json
 ```
 
 The job record points to the latest accepted checkpoint. DynamoDB, not an S3

@@ -12,7 +12,7 @@ The root `Jenkinsfile` defines a Multibranch Pipeline:
 2. Install locked dependencies with `uv sync --all-groups --frozen`.
 3. Run Ruff.
 4. Run pytest and publish its JUnit report. Tests use fake AWS credentials.
-5. Lint and render the base, demo, and production Helm values.
+5. Lint and render the base, production, and selected environment Helm values.
 6. On `main`, when `RELEASE_ENABLED` is true, build the API and worker images.
 7. Scan both local images with Trivy.
 8. Push the scanned images to ECR and resolve their registry digests.

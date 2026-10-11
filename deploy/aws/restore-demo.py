@@ -9,7 +9,6 @@ REGION = "us-east-1"
 ACCOUNT = "161012475209"
 CLUSTER = "cassian-demo"
 BUCKET = f"cassian-checkpoints-{ACCOUNT}-{REGION}"
-OLD_ISSUER = "oidc.eks.us-east-1.amazonaws.com/id/30593D10C0640808D41A400F5A07CE2E"
 CONFIG = json.loads(Path(__file__).with_name("cluster.json").read_text())
 
 
@@ -123,24 +122,6 @@ def identity():
         aws("iam", "update-assume-role-policy", RoleName=role,
             PolicyDocument=json.dumps(trust))
         print(f"Updated workload trust: {role}", flush=True)
-    old_provider = f"arn:aws:iam::{ACCOUNT}:oidc-provider/{OLD_ISSUER}"
-    # Retire only the documented old EKS issuer, after all three trusts are updated.
-    if old_provider != provider and aws(
-        "iam", "get-open-id-connect-provider", OpenIDConnectProviderArn=old_provider,
-        missing=("NoSuchEntity",),
-    ) is not None:
-        roles = []
-        marker = None
-        while True:
-            page = aws("iam", "list-roles", **({"Marker": marker} if marker else {}))
-            roles.extend(page["Roles"])
-            if not page.get("IsTruncated"):
-                break
-            marker = page["Marker"]
-        if any(old_provider in json.dumps(role["AssumeRolePolicyDocument"]) for role in roles):
-            raise RuntimeError("Old EKS provider is still trusted by another role; retained.")
-        aws("iam", "delete-open-id-connect-provider", OpenIDConnectProviderArn=old_provider)
-        print("Retired old EKS OIDC provider.", flush=True)
     print(f"Current EKS OIDC issuer: {issuer}", flush=True)
 
 

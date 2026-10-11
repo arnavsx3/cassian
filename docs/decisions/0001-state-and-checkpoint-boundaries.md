@@ -5,7 +5,7 @@
 
 ## Context
 
-The prototype serializes the complete job view to filesystem or S3 and uses that
+The prototype serialized the complete job view to filesystem or S3 and uses that
 object as both lifecycle state and workload checkpoint. EKS reconciliation needs
 queryable, conditionally updated state while workers need durable, potentially
 larger checkpoint payloads.
@@ -23,4 +23,4 @@ worker updates are current.
 - Worker and control-plane permissions can be independently minimized with IRSA.
 - Checkpoint uploads and job-state updates form a small publish protocol rather
   than one atomic write; orphaned S3 objects are acceptable and can be expired.
-- Existing `CheckpointStore` and `JobRepository` interfaces must be separated.
+- `CheckpointStore` and `JobRepository` are separate interfaces.

@@ -24,8 +24,9 @@ The foundation phase starts cluster creation and restores ECR, the private S3
 bucket, and DynamoDB with 35-day PITR. The compute phase requests the three
 pinned managed add-ons and the original two node groups. The identity phase
 creates the new EKS OIDC provider, updates the three existing workload-role
-trusts, and removes the old EKS provider only after no role still trusts it.
-It leaves the GitHub OIDC provider alone. Re-running a phase skips resources
+trusts. The one-time removal of the prior EKS provider was completed during
+the 2026-10-11 restoration; it is not repeated by this helper. The helper leaves
+other OIDC providers alone. Re-running a phase skips resources
 that already exist; it does not reconcile configuration drift or destroy data.
 
 Infrastructure restoration is an operator task, separate from Jenkins CI and
@@ -132,13 +133,13 @@ provider, so no AWS access keys are placed in Pods.
 | `cassian-controller` | `arn:aws:iam::161012475209:role/CassianControllerRole` | DynamoDB job access and checkpoint reads |
 | `cassian-worker` | `arn:aws:iam::161012475209:role/CassianWorkerRole` | DynamoDB job reads/writes and checkpoint reads/writes |
 
-The deployable account overlay is
-[`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It
-pins the bootstrap API/controller and worker images to their ECR digests. The
-bootstrap worker image is built from commit `faf8e9b`, which records a SIGTERM-triggered
-checkpoint as an interrupted attempt before Kubernetes evicts the Pod.
-Jenkins publishes current release digests in `deploy/release/chart/values-release.yaml` on
-`main`; Argo CD uses those digests in preference to the bootstrap values.
+The account-specific environment overlay is
+[`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It sets
+the AWS resources, service-account roles, replicas, and monitoring selection.
+Jenkins supplies the current API/controller and worker ECR repositories and
+immutable digests in `deploy/release/chart/values-release.yaml`. Argo CD combines
+production, environment, and release values; the environment overlay alone is
+not a complete release.
 
 ## Decommissioning record
 
@@ -153,10 +154,10 @@ all three application-role trusts were updated. The separate GitHub provider
 was retained. The saved local API and worker images were scanned and restored
 to ECR before the first fresh Jenkins release.
 
-The stored proof is in [`images/demo`](images/demo/). Recreate a new disposable
-cluster from this record and the deployable
-[`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml) before
-running the recovery procedure again.
+The original stored proof is in [`images/demo`](images/demo/). Check the restored
+resources before running the recovery procedure. If the disposable environment
+has since been removed, use the restoration phases above, then complete a
+Jenkins release and Argo CD sync before testing recovery.
 
 AWS Node Termination Handler is intentionally not installed. Both capacity
 pools are EKS managed node groups, for which the upstream handler documents

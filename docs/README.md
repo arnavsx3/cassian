@@ -1,7 +1,7 @@
 # Cassian documentation
 
-These documents define the target platform and the contracts that implementation
-changes must preserve.
+These documents describe the implemented system, its operating procedures,
+and the contracts that changes must preserve.
 
 | Document | Purpose |
 | --- | --- |
@@ -9,7 +9,7 @@ changes must preserve.
 | [Job lifecycle](job-lifecycle.md) | State transitions, generations, recovery, and fallback |
 | [Delivery pipeline](delivery.md) | Jenkins verification, scanning/publishing images, and Argo CD deployment |
 | [Delivery validation](delivery-validation.md) | Live pipeline, application, and checkpoint-recovery results |
-| [AWS demo environment](aws-demo-environment.md) | Actual EKS configuration and remaining cloud setup |
+| [AWS demo environment](aws-demo-environment.md) | Recorded EKS configuration and infrastructure restoration |
 | [EKS recovery demonstration](demo.md) | Safe interruption demo and evidence checklist |
 | [Architecture decisions](decisions/README.md) | Durable records of important design choices |
 
