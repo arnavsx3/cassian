@@ -129,5 +129,29 @@ Changing the release image values affects newly created worker attempts; existin
 Jobs keep their image. Release compatible worker/checkpoint changes together.
 To redeploy an earlier release, revert the corresponding commit on `deploy`.
 
-The repository contains the pipeline definitions; live Jenkins builds, ECR
-publication, and Argo CD sync still require the configured external services.
+The local Jenkins job, ECR publication, and Argo CD automatic sync were validated
+on 2026-10-11. See [Delivery validation](delivery-validation.md) for results.
+Recreating this setup still requires the configured external services and an
+online local agent with a current AWS login.
+
+## Local access
+
+Jenkins is at `http://localhost:8080/job/cassian/job/main/`. The current local
+port forwards expose Argo CD at `https://127.0.0.1:8081`, Grafana at
+`http://127.0.0.1:3000`, Prometheus at `http://127.0.0.1:9090`, and the API at
+`http://127.0.0.1:8000`. After a reboot, start each needed port forward in its
+own terminal:
+
+```bash
+kubectl -n argocd port-forward svc/argocd-server 8081:443
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
+kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090
+kubectl -n cassian port-forward svc/cassian-cassian-api 8000:8000
+```
+
+Argo CD and Grafana use username `admin`. Retrieve their demo passwords locally:
+
+```bash
+argocd admin initial-password -n argocd
+kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d
+```

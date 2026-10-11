@@ -1,9 +1,10 @@
 # AWS demo environment
 
-This records the manually provisioned EKS environment used for the Cassian
-demo. It was intentionally decommissioned on 2026-10-10 after validation, so
-it is a configuration and evidence record—not a production baseline or a live
-environment. The rebuild for Jenkins and Argo CD uses the same configuration.
+This records the EKS environment used for the Cassian demo. It was intentionally
+decommissioned on 2026-10-10 and restored on 2026-10-11 for Jenkins CI and Argo CD
+delivery, using the same cluster, node-group, network, and application-resource
+configuration. It is a disposable demo environment. See the
+[delivery validation record](delivery-validation.md) for the live checks.
 
 ## Restore the demo
 
@@ -133,9 +134,11 @@ provider, so no AWS access keys are placed in Pods.
 
 The deployable account overlay is
 [`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It
-pins the API/controller and worker images to their ECR digests. The current
-worker image is built from commit `faf8e9b`, which records a SIGTERM-triggered
+pins the bootstrap API/controller and worker images to their ECR digests. The
+bootstrap worker image is built from commit `faf8e9b`, which records a SIGTERM-triggered
 checkpoint as an interrupted attempt before Kubernetes evicts the Pod.
+Jenkins publishes current release digests in `chart/values-release.yaml` on
+`deploy`; Argo CD uses those digests in preference to the bootstrap values.
 
 ## Decommissioning record
 
@@ -143,6 +146,12 @@ After the recovery demonstration, the EKS cluster and managed node groups,
 Helm workloads, ECR repositories/images, DynamoDB table, S3 checkpoint bucket,
 and EKS CloudWatch log group were deleted. The IAM roles and OIDC identity
 providers were intentionally retained for a future reproducible deployment.
+
+On 2026-10-11, the resources were restored with the existing VPC and IAM roles.
+The old EKS OIDC provider was replaced with the new issuer listed above, and
+all three application-role trusts were updated. The separate GitHub provider
+was retained. The saved local API and worker images were scanned and restored
+to ECR before the first fresh Jenkins release.
 
 The stored proof is in [`images/demo`](images/demo/). Recreate a new disposable
 cluster from this record and the deployable
