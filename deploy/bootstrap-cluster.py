@@ -44,9 +44,11 @@ def monitoring():
             "admin-user": "admin", "admin-password": secrets.token_urlsafe(32),
         })
     subprocess.run([
-        "helm", "upgrade", "--install", "kube-prometheus-stack", "kube-prometheus-stack",
-        "--repo", "https://prometheus-community.github.io/helm-charts",
-        "--version", MONITORING_VERSION, "--kube-context", CONTEXT,
+        "helm", "upgrade", "--install", "kube-prometheus-stack",
+        ("https://github.com/prometheus-community/helm-charts/releases/download/"
+         f"kube-prometheus-stack-{MONITORING_VERSION}/"
+         f"kube-prometheus-stack-{MONITORING_VERSION}.tgz"),
+        "--kube-context", CONTEXT,
         "--namespace", "monitoring", "--values",
         str(ROOT / "deploy/monitoring/kube-prometheus-stack-demo.yaml"),
         "--wait", "--timeout", "10m",

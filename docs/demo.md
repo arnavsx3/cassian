@@ -34,12 +34,16 @@ kubectl -n cassian port-forward service/cassian-cassian-api 8000:8000
 
 curl -fsS -X POST http://127.0.0.1:8000/jobs \
   -H 'content-type: application/json' \
-  -d '{"total_records":1000000000,"chunk_size":50000,"execution_policy":"spot_preferred","max_spot_interruptions":1}' \
+  -d '{"total_records":1000000000,"chunk_size":50000,"required_vcpus":1,"required_memory_gib":1,"execution_policy":"spot_preferred","max_spot_interruptions":1}' \
   | tee /tmp/cassian-demo-job.json
 
 JOB_ID=$(jq -r .job_id /tmp/cassian-demo-job.json)
 kubectl -n cassian get jobs,pods -l cassian.io/job-id="$JOB_ID" -w
 ```
+
+The demo requests one CPU because a two-vCPU `m7i-flex.large` node has less
+than two CPUs allocatable after system reservations. A two-CPU worker request
+would stay Pending on this node shape.
 
 Wait until the initial worker pod is running on a Spot node and has published at
 least one checkpoint. Record the initial generation and checkpoint key:
