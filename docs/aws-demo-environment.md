@@ -117,7 +117,7 @@ monitoring workloads.
 | Checkpoint bucket | `cassian-checkpoints-161012475209-us-east-1` | Private bucket for the `cassian/checkpoints/` prefix |
 | API ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api` | Private repository |
 | Worker ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker` | Private repository |
-| EKS OIDC provider | `oidc.eks.us-east-1.amazonaws.com/id/30593D10C0640808D41A400F5A07CE2E` | Required for workload identity; distinct from GitHub OIDC |
+| EKS OIDC provider | `oidc.eks.us-east-1.amazonaws.com/id/419491AAAD4B412D832EB5814E0EC361` | New cluster issuer for the 2026-10-11 rebuild; distinct from GitHub OIDC |
 
 ## Workload identities (IRSA)
 

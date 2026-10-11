@@ -8,7 +8,7 @@ pipeline {
     }
 
     parameters {
-        booleanParam(name: 'RELEASE_ENABLED', defaultValue: false,
+        booleanParam(name: 'RELEASE_ENABLED', defaultValue: true,
             description: 'Publish images and update the Argo CD release branch on main.')
         string(name: 'AWS_REGION', defaultValue: 'us-east-1', description: 'ECR region.')
         string(name: 'ECR_API_REPOSITORY', defaultValue: 'cassian-api', description: 'Existing API ECR repository.')

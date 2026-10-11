@@ -57,9 +57,10 @@ def main():
     running = False
     if pid_file.exists():
         try:
-            os.kill(int(pid_file.read_text()), 0)
-            running = True
-        except ProcessLookupError:
+            pid = int(pid_file.read_text())
+            os.kill(pid, 0)
+            running = str(jar).encode() in Path(f"/proc/{pid}/cmdline").read_bytes()
+        except (ProcessLookupError, FileNotFoundError, ValueError):
             pass
     if not running:
         with (runtime / "agent.log").open("a") as log:

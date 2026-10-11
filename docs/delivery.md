@@ -71,22 +71,20 @@ The pipeline parameters are:
 
 | Parameter | Default | Purpose |
 | --- | --- | --- |
-| `RELEASE_ENABLED` | `false` | Enable image publication and release promotion on `main`. |
+| `RELEASE_ENABLED` | `true` | Enable image publication and release promotion on `main`; disable for verification only. |
 | `AWS_REGION` | `us-east-1` | Region of the existing ECR repositories. |
 | `ECR_API_REPOSITORY` | `cassian-api` | API/controller repository name. |
 | `ECR_WORKER_REPOSITORY` | `cassian-worker` | Worker repository name. |
 | `HELM_VALUES_FILE` | `charts/cassian/values-cassian-demo.yaml` | Non-secret environment values. |
 | `GITHUB_CREDENTIALS_ID` | `cassian-github` | Repository write credential. |
 
-The AWS account ID is read from the agent's current AWS identity. The default
-demo overlay records a deleted environment: recreate the required resources and
-update the overlay before enabling releases, or select values for another
-existing environment. See [AWS demo environment](aws-demo-environment.md).
+The AWS account ID is read from the agent's current AWS identity. Restore the
+resources recorded in [AWS demo environment](aws-demo-environment.md) before
+releasing to a deleted environment, or select values for another existing one.
 
-Run the first build with release disabled to initialize the job parameters.
-Then use **Build with Parameters** and enable `RELEASE_ENABLED` for a release.
-Once the environment is ready for automatic releases on `main`, change its
-default to true in the `Jenkinsfile` and commit that change.
+Successful `main` builds publish releases by default. PR builds run verification
+only. Use **Build with Parameters** and disable `RELEASE_ENABLED` for a manual
+verification-only build.
 
 ## Argo CD deployment
 
