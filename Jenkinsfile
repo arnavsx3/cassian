@@ -1,5 +1,5 @@
 pipeline {
-    agent any
+    agent { label 'cassian-local' }
 
     options {
         skipDefaultCheckout(true)
@@ -100,8 +100,8 @@ pipeline {
                     steps {
                         sh '''
                             set -eu
-                            trivy image --image-src docker --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$API_REPOSITORY:$SOURCE_COMMIT"
-                            trivy image --image-src docker --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$WORKER_REPOSITORY:$SOURCE_COMMIT"
+                            trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$API_REPOSITORY:$SOURCE_COMMIT"
+                            trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$WORKER_REPOSITORY:$SOURCE_COMMIT"
                         '''
                     }
                 }

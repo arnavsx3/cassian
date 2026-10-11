@@ -1,4 +1,5 @@
 .git
+.cassian-local
 .venv
 outputs
 .pytest_cache

@@ -26,13 +26,15 @@ managed), keeps seven days of non-persistent demo data, and schedules the
 central monitoring workloads on On-Demand capacity. Grafana credentials belong
 in the Kubernetes `grafana-admin` Secret, never this repository.
 
-After the monitoring stack is ready, install Cassian with its ECR/IRSA overlay:
+Install the pinned monitoring stack with its private Grafana Secret:
 
 ```bash
-helm upgrade --install cassian charts/cassian \
-  --namespace cassian --create-namespace \
-  --values charts/cassian/values-cassian-demo.yaml
+python3 deploy/bootstrap-cluster.py monitoring
 ```
+
+After monitoring is ready, Jenkins publishes Cassian's tested ECR digests and
+chart to the release branch; Argo CD installs the application with its ECR/IRSA
+overlay. Follow [Delivery pipeline](delivery.md) for setup and release steps.
 
 The bundled API Service annotations support annotation-based Prometheus
 discovery. With Prometheus Operator, set `monitoring.serviceMonitor.enabled=true`

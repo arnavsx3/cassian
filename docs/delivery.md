@@ -33,6 +33,27 @@ Use a Linux agent with Python 3.12+, uv, Git, Helm, Docker with a working daemon
 the AWS CLI, and Trivy installed. Use a standard Jenkins installation with
 Pipeline, Git, GitHub Branch Source, Credentials Binding, and JUnit plugins.
 
+For this local demo, the installed Jenkins service listens on port 8080. The
+`cassian-local` inbound agent runs as the operator and uses the operator's
+existing Docker access and AWS login session. The Jenkins service account does
+not need a copy of AWS credentials. Install Trivy `0.75.0` in the operator's
+`~/.local/bin` and keep that version fixed for this demo.
+
+Configure the installed Jenkins after saving a Jenkins administrator API token
+in a private local file:
+
+```bash
+python3 deploy/jenkins/configure.py --token-file /path/to/jenkins-token
+```
+
+This creates the `cassian` Multibranch Pipeline and the `cassian-local` agent,
+and binds the existing `gh` login as the `cassian-github` Jenkins credential.
+It indexes `main` and origin PRs every two minutes, excluding the `deploy`
+release branch. Agent runtime files and its secret are ignored under
+`.cassian-local/`. Re-run the command after a reboot to reconnect the agent.
+Refresh the operator's AWS login when it expires. The agent must be online for
+builds to run.
+
 Create a Multibranch Pipeline for `https://github.com/arnavsx3/cassian.git`, using
 the root `Jenkinsfile`, and enable discovery of `main` and pull requests.
 Use a GitHub webhook or periodic branch indexing to trigger builds. Configure
@@ -69,8 +90,18 @@ default to true in the `Jenkinsfile` and commit that change.
 
 ## Argo CD deployment
 
-Install Argo CD in the target cluster, then complete one successful Jenkins
-release to create the `deploy` branch. Apply the Application once:
+After the restored cluster's nodes are ready, install the existing monitoring
+stack and Argo CD using the pinned versions (`92.3.0` and `v3.5.4`):
+
+```bash
+python3 deploy/bootstrap-cluster.py monitoring
+python3 deploy/bootstrap-cluster.py argocd
+```
+
+The installer uses the operator's existing `gh` login to configure a Kubernetes
+repository Secret for this private GitHub repository. Secrets never enter Git.
+Then complete one successful Jenkins release to create the `deploy` branch.
+Apply the Application once:
 
 ```bash
 kubectl apply -f deploy/argocd/application.yaml
