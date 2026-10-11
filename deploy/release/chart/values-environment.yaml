@@ -1,22 +1,13 @@
-# Account-specific overlay for the manually provisioned cassian-demo EKS
-# environment. Bootstrap images are API 93116b1 and worker faf8e9b.
-# Jenkins supplies fresh immutable digests through values-release.yaml.
+# Environment settings for the restored cassian-demo EKS cluster.
+# Jenkins supplies image repositories and immutable digests in values-release.yaml.
 api:
   replicaCount: 1
-  image:
-    repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    tag: 93116b1
-    digest: sha256:90535a3d2314a0bcd99a404363659a65df89ef66fa2fa20fbef26961a0ec674a
   serviceAccount:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianApiRole
 
 controller:
   replicaCount: 1
-  image:
-    repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    tag: 93116b1
-    digest: sha256:90535a3d2314a0bcd99a404363659a65df89ef66fa2fa20fbef26961a0ec674a
   serviceAccount:
     annotations:
       eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianControllerRole
@@ -41,6 +32,3 @@ aws:
 pricing:
   spotWorkerHourlyRate: ""
   onDemandWorkerHourlyRate: ""
-
-kubernetes:
-  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:ea25cf967b9583b7aad09ace023e0a4ea4e78d92450d461edf21c58eea296387
