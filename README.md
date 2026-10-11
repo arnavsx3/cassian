@@ -65,8 +65,10 @@ flowchart TB
 
 The screenshots below record the 2026-10-10 EKS demonstration. That environment
 was decommissioned after validation and restored on 2026-10-11 for Jenkins and
-Argo CD. See [the current validation record](docs/delivery-validation.md) and
-[the infrastructure runbook](docs/aws-demo-environment.md).
+Argo CD. After those checks, the AWS demo was decommissioned again on
+2026-10-11 to stop ongoing charges. The local Jenkins agent is paused. See
+[the validation record](docs/delivery-validation.md) and
+[the infrastructure restoration runbook](docs/aws-demo-environment.md).
 
 ### 1. Dedicated capacity pools
 

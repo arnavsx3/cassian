@@ -9,6 +9,11 @@ Jenkins CI and Argo CD CD replace the previous delivery mechanism. Application
 source, workload orchestration, persistence, checkpoint behavior, and the Helm
 chart's application permissions were preserved.
 
+The AWS demo was decommissioned again after these checks on 2026-10-11. This
+document records historical validation; it does not imply the cluster or app is
+currently running. Rebuild instructions and the shutdown record are in
+[AWS demo environment](aws-demo-environment.md).
+
 ## Initial delivery (before consolidation onto main)
 
 - Jenkins build `cassian/main/7` automatically discovered source commit
@@ -47,6 +52,16 @@ The promotion tests verify source preservation, the release-only skip check,
 normal CI for manual/mixed changes, and rejection of a stale source revision
 when `main` has advanced. Normal pushes also reject concurrent non-fast-forward
 updates.
+
+## Final validation before shutdown
+
+Jenkins `cassian/main/15` completed successfully for source `4385e04`, with all
+44 tests passing and none failed or skipped. It also passed Ruff, Helm
+validation, both Trivy scans, and ECR publication, then published release
+`8427886` on `main`. Build `16` recognized that release-only snapshot and
+succeeded without publishing another release. Argo CD was `Synced`/`Healthy`
+at that release, and the final smoke and active-job cancellation checks passed.
+The local Jenkins build history is retained after the AWS shutdown.
 
 ## Application and durable recovery
 

@@ -146,6 +146,30 @@ on 2026-10-11. See [Delivery validation](delivery-validation.md) for results.
 Recreating this setup still requires the configured external services and an
 online local agent with a current AWS login.
 
+## Resuming after the demo shutdown
+
+The AWS demo was decommissioned after validation on 2026-10-11, and the local
+`cassian-local` agent was stopped. The Jenkins service and saved job/build
+history remain available; Argo CD and the monitoring stack were in the deleted
+EKS cluster. Restore AWS using [AWS demo environment](aws-demo-environment.md),
+bootstrap monitoring and Argo CD using the commands above, and reconnect the
+existing local agent in a dedicated terminal:
+
+```bash
+java -jar .cassian-local/agent.jar \
+  -url http://localhost:8080/ \
+  -secret @.cassian-local/agent-secret \
+  -name cassian-local -webSocket \
+  -workDir "$PWD/.cassian-local/agent"
+```
+
+This reconnects the already configured agent without changing Jenkins job
+configuration. If the local agent files are missing or the Jenkins setup must
+be recreated, use `deploy/jenkins/configure.py` with an administrator API token
+as documented above. Complete a fresh Jenkins release before applying the Argo
+CD Application: the saved release points at images from the deleted ECR
+repositories. Restart the local port forwards after the services are healthy.
+
 ## Local access
 
 Jenkins is at `http://localhost:8080/job/cassian/job/main/`. The current local

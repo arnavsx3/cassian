@@ -3,7 +3,9 @@
 This records the EKS environment used for the Cassian demo. It was intentionally
 decommissioned on 2026-10-10 and restored on 2026-10-11 for Jenkins CI and Argo CD
 delivery, using the same cluster, node-group, network, and application-resource
-configuration. It is a disposable demo environment. See the
+configuration. After validation, it was decommissioned again on 2026-10-11 to
+stop ongoing charges. The configuration below is the rebuild specification,
+not a list of currently running resources. It is a disposable demo environment. See the
 [delivery validation record](delivery-validation.md) for the live checks.
 
 ## Restore the demo
@@ -153,6 +155,28 @@ The old EKS OIDC provider was replaced with the new issuer listed above, and
 all three application-role trusts were updated. The separate GitHub provider
 was retained. The saved local API and worker images were scanned and restored
 to ECR before the first fresh Jenkins release.
+
+After the Jenkins/Argo CD and application checks, a second shutdown on
+2026-10-11 removed the cluster, both managed node groups and their EC2 workers,
+the three root EBS volumes and worker public IPv4 addresses, both ECR
+repositories and all images, the DynamoDB table, the S3 checkpoint bucket and
+its contents, the remaining `cassian-jobs` SQS queue, and the EKS CloudWatch
+log group. The account's old Aurora snapshot `database-1-final-snapshot` was
+also deleted; that snapshot was not part of Cassian.
+
+The VPC, subnets, Internet Gateway, IAM roles/policies, and OIDC providers were
+retained because they have no standing resource charges and support rebuilding.
+Local Docker images and the checked-in configuration and validation evidence
+remain available. Old job records, checkpoints, and the Aurora backup were
+deleted; infrastructure restoration creates a fresh environment.
+
+The local Jenkins inbound agent was stopped so queued builds cannot publish
+while AWS is absent. The Jenkins installation, job, credentials, and build
+history remain local. Restore the foundation, compute, and identity phases
+above, bootstrap monitoring and Argo CD as documented in
+[Delivery pipeline](delivery.md), then reconnect the agent and complete a new
+Jenkins release. A recreated EKS cluster has a new OIDC issuer; always run the
+identity phase to update the existing workload-role trusts.
 
 The original stored proof is in [`images/demo`](images/demo/). Check the restored
 resources before running the recovery procedure. If the disposable environment
