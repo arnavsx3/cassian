@@ -24,6 +24,30 @@ chart's application permissions were preserved.
 - The monitoring release is `kube-prometheus-stack` `92.3.0`. Prometheus reported
   Cassian's API target `up=1`, and Grafana provisioned all three Cassian dashboards.
 
+## Single-branch delivery
+
+The `deploy` history was merged into `main` in `a04b24b`. Its tested snapshot
+was moved to `deploy/release/`; Argo CD now tracks `main` at
+`deploy/release/chart`. The remote `deploy` branch was deleted after validation.
+
+- Jenkins `cassian/main/9` verified the merge: Ruff, 40 tests (including four
+  temporary-Git promotion tests), Helm validation, both Trivy scans, and ECR
+  publication passed.
+- Jenkins published release commit `0004e45` directly to `main`, changing only
+  the source marker and image digests under `deploy/release/`.
+- Jenkins `cassian/main/10` discovered that release commit and succeeded with
+  verification and publication skipped. It produced no further release commit.
+- Argo CD automatically synchronized `0004e45` and reported `Synced`/`Healthy`.
+- The API health check passed, and new On-Demand smoke job `JOB-ED695FB3`
+  completed all 100,000 records.
+- GitHub's branch listing contained only `main`. The local checkout was updated
+  to the release commit without rewriting history.
+
+The promotion tests verify source preservation, the release-only skip check,
+normal CI for manual/mixed changes, and rejection of a stale source revision
+when `main` has advanced. Normal pushes also reject concurrent non-fast-forward
+updates.
+
 ## Application and durable recovery
 
 The API health endpoint returned `{"status":"ok"}`. On-Demand smoke job
