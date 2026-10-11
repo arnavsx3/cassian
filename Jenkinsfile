@@ -9,7 +9,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'RELEASE_ENABLED', defaultValue: true,
-            description: 'Publish images and update the Argo CD release branch on main.')
+            description: 'Publish images and update the Argo CD release snapshot on main.')
         string(name: 'AWS_REGION', defaultValue: 'us-east-1', description: 'ECR region.')
         string(name: 'ECR_API_REPOSITORY', defaultValue: 'cassian-api', description: 'Existing API ECR repository.')
         string(name: 'ECR_WORKER_REPOSITORY', defaultValue: 'cassian-worker', description: 'Existing worker ECR repository.')
@@ -25,23 +25,31 @@ pipeline {
                 script {
                     def source = checkout scm
                     env.SOURCE_COMMIT = source.GIT_COMMIT
+                    env.RELEASE_ONLY_CHANGE = sh(returnStatus: true,
+                        script: 'bash ci/is-release-commit.sh') == 0 ? 'true' : 'false'
+                    if (env.RELEASE_ONLY_CHANGE == 'true') {
+                        echo 'Jenkins release snapshot only; CI and image publication skipped.'
+                    }
                 }
             }
         }
 
         stage('Install dependencies') {
+            when { expression { env.RELEASE_ONLY_CHANGE != 'true' } }
             steps {
                 sh 'uv sync --all-groups --frozen'
             }
         }
 
         stage('Lint') {
+            when { expression { env.RELEASE_ONLY_CHANGE != 'true' } }
             steps {
                 sh 'uv run ruff check .'
             }
         }
 
         stage('Test') {
+            when { expression { env.RELEASE_ONLY_CHANGE != 'true' } }
             environment {
                 AWS_ACCESS_KEY_ID = 'test'
                 AWS_SECRET_ACCESS_KEY = 'test'
@@ -59,6 +67,7 @@ pipeline {
         }
 
         stage('Validate Helm') {
+            when { expression { env.RELEASE_ONLY_CHANGE != 'true' } }
             steps {
                 sh '''
                     set -eu
@@ -77,6 +86,7 @@ pipeline {
                 allOf {
                     branch 'main'
                     expression { params.RELEASE_ENABLED }
+                    expression { env.RELEASE_ONLY_CHANGE != 'true' }
                 }
             }
             stages {

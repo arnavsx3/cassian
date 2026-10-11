@@ -137,8 +137,8 @@ The deployable account overlay is
 pins the bootstrap API/controller and worker images to their ECR digests. The
 bootstrap worker image is built from commit `faf8e9b`, which records a SIGTERM-triggered
 checkpoint as an interrupted attempt before Kubernetes evicts the Pod.
-Jenkins publishes current release digests in `chart/values-release.yaml` on
-`deploy`; Argo CD uses those digests in preference to the bootstrap values.
+Jenkins publishes current release digests in `deploy/release/chart/values-release.yaml` on
+`main`; Argo CD uses those digests in preference to the bootstrap values.
 
 ## Decommissioning record
 

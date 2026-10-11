@@ -128,6 +128,6 @@ Job IDs belong in logs and traces, not metric labels.
 
 Jenkins runs tests, linting, and Helm validation, builds API and worker images,
 scans both with Trivy, and pushes them to ECR. It publishes a tested chart and
-exact image digests to the Git `deploy` branch. Argo CD renders that Helm chart
+exact image digests to `deploy/release/` on `main`. Argo CD renders that Helm chart
 and syncs it to EKS. Infrastructure provisioning remains separate from delivery.
 See [Delivery pipeline](delivery.md) for setup and stage details.

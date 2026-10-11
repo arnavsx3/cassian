@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "cassian.fullname" . }}-controller
+  labels:
+    {{- include "cassian.controllerLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.controller.replicaCount }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "cassian.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        {{- include "cassian.controllerLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Values.controller.serviceAccount.name }}
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: controller
+          image: "{{ .Values.controller.image.repository }}{{- if .Values.controller.image.digest }}@{{ .Values.controller.image.digest }}{{- else }}:{{ .Values.controller.image.tag }}{{- end }}"
+          imagePullPolicy: {{ .Values.controller.image.pullPolicy }}
+          command: ["cassian-controller"]
+          env:
+            - name: AWS_REGION
+              value: {{ .Values.aws.region | quote }}
+            - name: JOB_BACKEND
+              value: dynamodb
+            - name: DYNAMODB_JOB_TABLE
+              value: {{ .Values.aws.dynamodbJobTable | quote }}
+            - name: CHECKPOINT_BACKEND
+              value: s3
+            - name: S3_CHECKPOINT_BUCKET
+              value: {{ .Values.aws.checkpointBucket | quote }}
+            - name: S3_CHECKPOINT_PREFIX
+              value: {{ .Values.aws.checkpointPrefix | quote }}
+            {{- with .Values.pricing.spotWorkerHourlyRate }}
+            - name: SPOT_WORKER_HOURLY_RATE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.pricing.onDemandWorkerHourlyRate }}
+            - name: ON_DEMAND_WORKER_HOURLY_RATE
+              value: {{ . | quote }}
+            {{- end }}
+            - name: WORKER_EXECUTION_MODE
+              value: kubernetes
+            - name: KUBERNETES_NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: KUBERNETES_WORKER_IMAGE
+              value: {{ .Values.kubernetes.workerImage | quote }}
+            - name: KUBERNETES_WORKER_SERVICE_ACCOUNT
+              value: {{ .Values.worker.serviceAccount.name | quote }}
+            - name: KUBERNETES_SPOT_NODE_SELECTOR
+              value: {{ .Values.worker.spotNodeSelector | toJson | quote }}
+            - name: KUBERNETES_SPOT_TOLERATIONS
+              value: {{ .Values.worker.spotTolerations | toJson | quote }}
+            - name: KUBERNETES_ON_DEMAND_NODE_SELECTOR
+              value: {{ .Values.worker.onDemandNodeSelector | toJson | quote }}
+            - name: KUBERNETES_WORKER_TERMINATION_GRACE_PERIOD_SECONDS
+              value: {{ .Values.worker.terminationGracePeriodSeconds | quote }}
+            - name: EMBEDDED_WORKER_ENABLED
+              value: "false"
+          resources:
+            {{- toYaml .Values.controller.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+            readOnlyRootFilesystem: true

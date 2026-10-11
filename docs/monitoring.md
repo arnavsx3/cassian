@@ -33,8 +33,8 @@ python3 deploy/bootstrap-cluster.py monitoring
 ```
 
 After monitoring is ready, Jenkins publishes Cassian's tested ECR digests and
-chart to the release branch; Argo CD installs the application with its ECR/IRSA
-overlay. Follow [Delivery pipeline](delivery.md) for setup and release steps.
+chart to the release snapshot on `main`; Argo CD installs the application with
+its ECR/IRSA overlay. Follow [Delivery pipeline](delivery.md) for setup and release steps.
 
 The bundled API Service annotations support annotation-based Prometheus
 discovery. With Prometheus Operator, set `monitoring.serviceMonitor.enabled=true`

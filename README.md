@@ -56,7 +56,7 @@ flowchart TB
 
     Drain[Node drain / Spot interruption] -->|SIGTERM| Spot
     Jenkins[Jenkins CI] --> ECR[Amazon ECR]
-    Jenkins -->|tested chart + image digests| Git[Git deploy branch]
+    Jenkins -->|tested chart + image digests| Git[main: deploy/release]
     Git --> Argo[Argo CD]
     Argo -->|deploy chart| EKS
 ```
@@ -156,7 +156,7 @@ recovery counters alongside checkpoint freshness.
 
 ```text
 charts/cassian/          Helm chart, demo overlay, and Grafana dashboards
-ci/                      Release-branch publication helper
+ci/                      Release snapshot publication and checks
 deploy/argocd/           Argo CD application
 deploy/monitoring/       Prometheus/Grafana stack values
 docs/                    Architecture, deployment records, runbooks, and evidence

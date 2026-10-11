@@ -9,7 +9,7 @@ Jenkins CI and Argo CD CD replace the previous delivery mechanism. Application
 source, workload orchestration, persistence, checkpoint behavior, and the Helm
 chart's application permissions were preserved.
 
-## Delivery
+## Initial delivery (before consolidation onto main)
 
 - Jenkins build `cassian/main/7` automatically discovered source commit
   `7ab4e3d` after it was pushed to `main` and completed successfully.

@@ -7,8 +7,8 @@ spec:
   project: default
   source:
     repoURL: https://github.com/arnavsx3/cassian.git
-    targetRevision: deploy
-    path: chart
+    targetRevision: main
+    path: deploy/release/chart
     helm:
       releaseName: cassian
       valueFiles:

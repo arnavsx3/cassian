@@ -1,0 +1,13 @@
+{
+  "title": "Cassian Cost Signals",
+  "uid": "cassian-cost",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "panels": [
+    {"id": 1, "title": "Worker runtime by placement", "type": "timeseries", "targets": [{"expr": "cassian_worker_runtime_seconds", "legendFormat": "{{placement}}"}]},
+    {"id": 2, "title": "On-Demand fallbacks", "type": "stat", "targets": [{"expr": "cassian_on_demand_fallbacks", "legendFormat": "fallbacks"}]},
+    {"id": 3, "title": "On-Demand baseline cost", "type": "stat", "targets": [{"expr": "cassian_estimated_on_demand_baseline_cost", "legendFormat": "baseline"}]},
+    {"id": 4, "title": "Estimated savings", "type": "stat", "targets": [{"expr": "cassian_estimated_savings", "legendFormat": "savings"}]}
+  ]
+}

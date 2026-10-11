@@ -17,7 +17,7 @@ The root `Jenkinsfile` defines a Multibranch Pipeline:
 7. Scan both local images with Trivy.
 8. Push the scanned images to ECR and resolve their registry digests.
 9. Publish the tested chart, environment values, and both image digests together
-   to the repository's `deploy` branch.
+   to `deploy/release/` on `main`.
 
 Stages run sequentially. A failed verification, scan, or push prevents release
 promotion. Jenkins does not run `helm upgrade` or deploy to EKS.
@@ -48,8 +48,8 @@ python3 deploy/jenkins/configure.py --token-file /path/to/jenkins-token
 
 This creates the `cassian` Multibranch Pipeline and the `cassian-local` agent,
 and binds the existing `gh` login as the `cassian-github` Jenkins credential.
-It indexes `main` and origin PRs every two minutes, excluding the `deploy`
-release branch. Agent runtime files and its secret are ignored under
+It indexes `main` and origin PRs every two minutes. Agent runtime files and its
+secret are ignored under
 `.cassian-local/`. Re-run the command after a reboot to reconnect the agent.
 Refresh the operator's AWS login when it expires. The agent must be online for
 builds to run.
@@ -98,28 +98,39 @@ python3 deploy/bootstrap-cluster.py argocd
 
 The installer uses the operator's existing `gh` login to configure a Kubernetes
 repository Secret for this private GitHub repository. Secrets never enter Git.
-Then complete one successful Jenkins release to create the `deploy` branch.
-Apply the Application once:
+Then complete one successful Jenkins release to populate `deploy/release/` on
+`main`. Apply the Application once:
 
 ```bash
 kubectl apply -f deploy/argocd/application.yaml
 ```
 
-It follows `deploy`, where `ci/promote-release.sh` publishes:
+It follows `main` at `deploy/release/chart`, where `ci/promote-release.sh` publishes
+the tested snapshot alongside the application source:
 
 ```text
-chart/                      Validated copy of charts/cassian
-  values-environment.yaml   Selected non-secret environment values
-  values-release.yaml       API/controller and worker image digests
-SOURCE_COMMIT               Source revision that produced the release
+deploy/release/
+  chart/                      Validated copy of charts/cassian
+    values-environment.yaml   Selected non-secret environment values
+    values-release.yaml       API/controller and worker image digests
+  SOURCE_COMMIT               Source revision that produced the release
 ```
 
 Argo CD renders the chart with production, environment, then release values.
 It automatically syncs new releases into the `cassian` namespace. The API and
 controller share the API digest, and new worker Jobs use the worker digest.
 Cassian continues to manage individual worker Jobs. Automatic pruning and
-live-state self-healing are not enabled. There is no Jenkinsfile on `deploy`,
-so release commits do not create another Jenkins pipeline.
+live-state self-healing are not enabled. Source chart edits do not change this
+snapshot until Jenkins has verified them and published the images.
+
+The repository has one branch: `main`. Jenkins pushes a normal fast-forward
+commit that changes only `deploy/release/`. When Jenkins discovers its own release
+commit, `ci/is-release-commit.sh` checks the author, parent source revision, and
+changed paths, then skips verification and publication. This prevents a build
+loop. Mixed source/release edits, manual snapshot edits, and merge commits run CI
+normally. Promotion fails if `main` has advanced beyond the tested source; it
+does not force-push or overwrite a newer change. The newer source build can
+publish its own release.
 
 Check the Application in Argo CD for `Synced` and `Healthy`, then verify the API
 and submit a small job. Configure branch protection to require the Jenkins check
@@ -127,7 +138,8 @@ after it passes.
 
 Changing the release image values affects newly created worker attempts; existing
 Jobs keep their image. Release compatible worker/checkpoint changes together.
-To redeploy an earlier release, revert the corresponding commit on `deploy`.
+To redeploy earlier source, revert the source change on `main` and let Jenkins
+verify and publish it.
 
 The local Jenkins job, ECR publication, and Argo CD automatic sync were validated
 on 2026-10-11. See [Delivery validation](delivery-validation.md) for results.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The deploy branch holds only the chart and values Argo CD should deploy.
+# Publish the tested chart snapshot alongside source on main.
 : "${SOURCE_COMMIT:?}"
 : "${HELM_VALUES_FILE:?}"
 : "${API_REPOSITORY:?}"
@@ -19,22 +19,21 @@ test -f "$HELM_VALUES_FILE"
 release_dir=$(mktemp -d)
 trap 'rm -rf "$release_dir"' EXIT
 remote_url=$(git remote get-url origin)
-release_ref=$(git ls-remote --heads "$remote_url" refs/heads/deploy)
-
 git init --quiet "$release_dir"
 git -C "$release_dir" remote add origin "$remote_url"
-if [[ -n "$release_ref" ]]; then
-    git -C "$release_dir" fetch --quiet origin refs/heads/deploy
-    git -C "$release_dir" checkout --quiet -b deploy FETCH_HEAD
-else
-    git -C "$release_dir" checkout --quiet --orphan deploy
+git -C "$release_dir" fetch --quiet origin refs/heads/main
+git -C "$release_dir" checkout --quiet -b main FETCH_HEAD
+if [[ "$(git -C "$release_dir" rev-parse HEAD)" != "$SOURCE_COMMIT" ]]; then
+    echo 'main advanced during this build; a build of the newer source must publish the release.' >&2
+    exit 1
 fi
 
-rm -rf "$release_dir/chart"
-mkdir -p "$release_dir/chart"
-cp -R charts/cassian/. "$release_dir/chart/"
-cp "$HELM_VALUES_FILE" "$release_dir/chart/values-environment.yaml"
-cat > "$release_dir/chart/values-release.yaml" <<EOF
+chart_dir="$release_dir/deploy/release/chart"
+rm -rf "$chart_dir"
+mkdir -p "$chart_dir"
+cp -R charts/cassian/. "$chart_dir/"
+cp "$HELM_VALUES_FILE" "$chart_dir/values-environment.yaml"
+cat > "$chart_dir/values-release.yaml" <<EOF
 api:
   image:
     repository: $API_REPOSITORY
@@ -46,22 +45,22 @@ controller:
 kubernetes:
   workerImage: $WORKER_REPOSITORY@$WORKER_DIGEST
 EOF
-printf '%s\n' "$SOURCE_COMMIT" > "$release_dir/SOURCE_COMMIT"
+printf '%s\n' "$SOURCE_COMMIT" > "$release_dir/deploy/release/SOURCE_COMMIT"
 
-helm lint "$release_dir/chart" \
-    --values "$release_dir/chart/values-production.yaml" \
-    --values "$release_dir/chart/values-environment.yaml" \
-    --values "$release_dir/chart/values-release.yaml"
-helm template cassian "$release_dir/chart" --namespace cassian \
-    --values "$release_dir/chart/values-production.yaml" \
-    --values "$release_dir/chart/values-environment.yaml" \
-    --values "$release_dir/chart/values-release.yaml" > /dev/null
+helm lint "$chart_dir" \
+    --values "$chart_dir/values-production.yaml" \
+    --values "$chart_dir/values-environment.yaml" \
+    --values "$chart_dir/values-release.yaml"
+helm template cassian "$chart_dir" --namespace cassian \
+    --values "$chart_dir/values-production.yaml" \
+    --values "$chart_dir/values-environment.yaml" \
+    --values "$chart_dir/values-release.yaml" > /dev/null
 
-git -C "$release_dir" add --all
+git -C "$release_dir" add --all -- deploy/release
 if git -C "$release_dir" diff --cached --quiet; then
     echo 'Release already published.'
     exit 0
 fi
 git -C "$release_dir" -c user.name='Cassian Jenkins' -c user.email='jenkins@localhost' \
     commit --quiet -m "Deploy Cassian $SOURCE_COMMIT"
-git -C "$release_dir" push origin HEAD:refs/heads/deploy
+git -C "$release_dir" push origin HEAD:refs/heads/main
