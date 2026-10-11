@@ -3,7 +3,32 @@
 This records the manually provisioned EKS environment used for the Cassian
 demo. It was intentionally decommissioned on 2026-10-10 after validation, so
 it is a configuration and evidence record—not a production baseline or a live
-environment.
+environment. The rebuild for Jenkins and Argo CD uses the same configuration.
+
+## Restore the demo
+
+The checked-in AWS CLI inputs reuse the existing network and IAM roles. Run
+these phases from the repository root using an authenticated AWS CLI session
+for account `161012475209`:
+
+```bash
+python3 deploy/aws/restore-demo.py foundation
+# Wait for cassian-demo to become ACTIVE, then:
+python3 deploy/aws/restore-demo.py compute
+python3 deploy/aws/restore-demo.py identity
+aws eks update-kubeconfig --name cassian-demo --region us-east-1
+```
+
+The foundation phase starts cluster creation and restores ECR, the private S3
+bucket, and DynamoDB with 35-day PITR. The compute phase requests the three
+pinned managed add-ons and the original two node groups. The identity phase
+creates the new EKS OIDC provider, updates the three existing workload-role
+trusts, and removes the old EKS provider only after no role still trusts it.
+It leaves the GitHub OIDC provider alone. Re-running a phase skips resources
+that already exist; it does not reconcile configuration drift or destroy data.
+
+Infrastructure restoration is an operator task, separate from Jenkins CI and
+Argo CD application delivery. See [Delivery pipeline](delivery.md).
 
 ## Cluster
 
