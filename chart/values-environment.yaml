@@ -1,6 +1,6 @@
 # Account-specific overlay for the manually provisioned cassian-demo EKS
-# environment. Images are pinned to the ECR digests produced from commit
-# 1d0a852, so a later tag change cannot alter this deployment.
+# environment. Bootstrap images are API 93116b1 and worker faf8e9b.
+# Jenkins supplies fresh immutable digests through values-release.yaml.
 api:
   replicaCount: 1
   image:
@@ -36,6 +36,11 @@ aws:
   region: us-east-1
   dynamodbJobTable: cassian-jobs
   checkpointBucket: cassian-checkpoints-161012475209-us-east-1
+
+# Override production's example rates until actual worker rates are supplied.
+pricing:
+  spotWorkerHourlyRate: ""
+  onDemandWorkerHourlyRate: ""
 
 kubernetes:
   workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:ea25cf967b9583b7aad09ace023e0a4ea4e78d92450d461edf21c58eea296387
