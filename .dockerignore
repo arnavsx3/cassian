@@ -15,3 +15,8 @@ deploy
 output
 Jenkinsfile
 test-results.xml
+
+# Infrastructure code and local Terraform state are never image inputs.
+infra
+*.tfstate*
+*.tfplan
