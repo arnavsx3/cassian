@@ -3,8 +3,8 @@
 Terraform CLI **1.16.6**, AWS provider **6.68.x**, and AWS CLI with `aws login`.
 Three roots separate state storage, durable application resources, and runtime.
 The account must be supplied explicitly; provider account guards reject a
-mismatched login. The AWS CLI wrapper exports session credentials only into
-Terraform's child process, never files or output.
+mismatched login. The AWS CLI wrapper supplies a refreshable credential process through a
+temporary private profile. Credentials never enter Terraform inputs or state.
 
 - `bootstrap`: private, encrypted, versioned state bucket, protected from destroy.
 - `environments/demo/foundation`: S3 checkpoints, DynamoDB, and two ECR repos.

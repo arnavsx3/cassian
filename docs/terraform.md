@@ -15,7 +15,9 @@ aws sts get-caller-identity
 ```
 
 Authenticated Terraform commands below use `deploy/aws/terraform.py`, which
-exports the CLI's temporary credentials only into the Terraform subprocess.
+uses a temporary AWS profile with a refreshable CLI credential process.
+This allows long EKS operations to refresh short-lived credentials without
+writing credentials to Terraform configuration or state.
 Never put credentials into backend configuration or variable files.
 
 The demo uses `us-east-1`, Kubernetes `1.36`, two On-Demand `m7i-flex.large`
@@ -184,3 +186,16 @@ Retained storage/PITR/images and state versions can cost money. Runtime shutdown
 does not establish a zero-charge account. Re-run Terraform plans to detect
 configuration drift; never hand-delete Terraform-owned infrastructure and
 assume its state has followed automatically.
+
+## Interrupted applies and state recovery
+
+If an apply loses access to its backend, preserve any `errored.tfstate` and the
+existing remote state before doing more work. Confirm the original apply has
+exited and no other operator is running against that state key. Only then
+release its stale lock using `force-unlock`, and push the recovered state with
+`state push errored.tfstate` (without overriding serial/lineage safeguards).
+Inspect the actual AWS resource before deciding how to resume. A cluster that
+finished creating after a credential failure may be marked tainted locally;
+verify it is healthy and matches the intended configuration before explicitly
+untainting it. Generate and review a fresh plan rather than reusing the failed
+apply's plan. Never delete a lock while an apply is still active.

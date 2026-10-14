@@ -103,3 +103,28 @@ def test_only_absent_image_allows_a_new_build(monkeypatch, code, missing):
     else:
         with pytest.raises(RuntimeError, match=code):
             images.digest("us-east-1", "cassian-api", "revision")
+
+
+def test_terraform_credentials_remain_refreshable_and_out_of_state(monkeypatch, tmp_path):
+    import configparser
+    import shlex
+
+    wrapper = load("terraform_wrapper", "deploy/aws/terraform.py")
+    original = tmp_path / "aws-config"
+    original.write_text("[profile operator]\nlogin_session = session-id\nregion = us-east-1\n")
+    monkeypatch.setenv("AWS_CONFIG_FILE", str(original))
+    monkeypatch.setenv("AWS_PROFILE", "operator")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "expired-key")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "expired-secret")
+    monkeypatch.setenv("AWS_SESSION_TOKEN", "expired-token")
+    with wrapper.terraform_environment() as child:
+        assert "AWS_ACCESS_KEY_ID" not in child and "AWS_SESSION_TOKEN" not in child
+        config = configparser.RawConfigParser()
+        path = Path(child["AWS_CONFIG_FILE"])
+        config.read(path)
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert config["profile operator"]["login_session"] == "session-id"
+        command = shlex.split(config["profile " + child["AWS_PROFILE"]]["credential_process"])
+        assert command[1:] == ["configure", "export-credentials", "--profile", "operator", "--format", "process"]
+        assert "expired-secret" not in path.read_text()
+    assert not path.exists()
