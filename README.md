@@ -48,6 +48,8 @@ flowchart TB
     subgraph EKS[Amazon EKS]
         API --> DDB[(DynamoDB job state)]
         API --> K8s[Kubernetes API]
+        Controller[Recovery controller] --> DDB
+        Controller --> K8s
         K8s --> Spot[Spot worker Job]
         K8s --> OnDemand[On-Demand fallback Job]
         Spot -->|checkpoint| S3[(Amazon S3)]
@@ -147,8 +149,8 @@ recovery counters alongside checkpoint freshness.
 2. Every execution attempt is an isolated Kubernetes Job with a higher
    generation than the previous one.
 3. Workers checkpoint workload progress to S3 at a configured interval.
-4. SIGTERM requests a final checkpoint and returns a non-zero exit status so
-   Kubernetes marks the interrupted Job as failed rather than complete.
+4. SIGTERM stops new work, preserves the latest completed checkpoint, and
+   returns a non-zero exit status so Kubernetes marks an interrupted Job as failed.
 5. Only the active generation can update state; stale workers are fenced.
 6. The controller replaces incomplete work from its latest checkpoint.
 7. The placement policy chooses Spot or On-Demand for the replacement attempt.
@@ -202,11 +204,14 @@ AWS_EC2_METADATA_DISABLED=true \
 uv run pytest
 
 uv run ruff check .
-uv run cassian
+EMBEDDED_WORKER_ENABLED=true uv run cassian
 ```
 
 The test credentials are deliberately fake. The automated test suite uses
-botocore stubs and does not contact AWS.
+botocore stubs and does not contact AWS. The local server uses filesystem state
+and an embedded worker; AWS and Kubernetes are not needed. If an EKS API port
+forward already occupies port 8000, stop that forward before starting locally.
+Copy `.env.example` to `.env` to customize local settings.
 
 ## Documentation
 
@@ -214,7 +219,7 @@ botocore stubs and does not contact AWS.
 - [Job lifecycle and safety invariants](docs/job-lifecycle.md)
 - [Terraform provisioning and operations](docs/terraform.md)
 - [Terraform deployment and recovery validation](docs/terraform-validation.md)
-- [AWS demo configuration and decommissioning record](docs/aws-demo-environment.md)
+- [Current AWS demo configuration](docs/aws-demo-environment.md)
 - [EKS recovery runbook](docs/demo.md)
 - [Helm, Prometheus, and Grafana setup](docs/monitoring.md)
 - [Jenkins and Argo CD delivery pipeline](docs/delivery.md)

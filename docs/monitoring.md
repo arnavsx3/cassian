@@ -17,8 +17,8 @@ ConfigMaps labelled `grafana_dashboard: "1"`. Enable the chart's
 
 For EKS managed node groups, do not install AWS Node Termination Handler.
 EKS handles interrupted Spot nodes; Kubernetes terminates the worker Pod and
-Cassian writes a final best-effort checkpoint within its configured grace
-period.
+Cassian stops new work and preserves the latest completed chunk checkpoint
+within its configured termination grace period.
 
 ## Install
 
@@ -57,8 +57,14 @@ suppresses a made-up savings estimate.
 ## Verify
 
 ```bash
-kubectl -n cassian get servicemonitor,configmap -l app.kubernetes.io/name=cassian
-kubectl -n cassian port-forward service/cassian-cassian-api 8000:8000
+export CASSIAN_CONTEXT=$(python3 -c 'import json; print(json.load(open(".cassian-local/environment.json"))["cluster_context"])')
+kubectl --context "$CASSIAN_CONTEXT" -n cassian get servicemonitor,configmap -l app.kubernetes.io/name=cassian
+kubectl --context "$CASSIAN_CONTEXT" -n cassian port-forward service/cassian-cassian-api 8000:8000
+```
+
+Keep the forward running; in another terminal:
+
+```bash
 curl -fsS http://127.0.0.1:8000/system/metrics
 ```
 

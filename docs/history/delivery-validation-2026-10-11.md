@@ -3,7 +3,7 @@
 The demo was restored in account `161012475209`, region `us-east-1`, with EKS
 `cassian-demo` on Kubernetes `1.36`, two On-Demand nodes and one Spot node. The
 existing VPC, node/cluster roles, and three workload roles were reused. The
-three managed add-ons are at the versions in [AWS demo environment](aws-demo-environment.md).
+three managed add-ons are at the versions in [AWS demo environment](aws-demo-2026-10-11.md).
 
 Jenkins CI and Argo CD CD replace the previous delivery mechanism. Application
 source, workload orchestration, persistence, checkpoint behavior, and the Helm
@@ -11,8 +11,9 @@ chart's application permissions were preserved.
 
 The AWS demo was decommissioned again after these checks on 2026-10-11. This
 document records historical validation; it does not imply the cluster or app is
-currently running. Rebuild instructions and the shutdown record are in
-[AWS demo environment](aws-demo-environment.md).
+currently running. The shutdown record is in [the historical AWS environment](aws-demo-2026-10-11.md).
+For the current rebuild procedure, use [Terraform operations](../terraform.md);
+see [Terraform validation](../terraform-validation.md) for the October 14 deployment.
 
 ## Initial delivery (before consolidation onto main)
 

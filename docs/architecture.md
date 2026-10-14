@@ -15,8 +15,9 @@ of the domain model.
 ### FastAPI control plane
 
 The API validates job submissions, creates the initial DynamoDB record, returns
-job status, and exposes Prometheus metrics. A reconciler in the control-plane
-deployment observes incomplete attempts and creates replacement Kubernetes Jobs.
+job status, and exposes Prometheus metrics. A reconciler in the separate
+controller deployment observes incomplete attempts and creates replacement
+Kubernetes Jobs.
 
 The API never performs batch work in-process in production.
 Its container includes the Kubernetes client; the separate worker image does
@@ -51,7 +52,7 @@ object listing, determines the current job status.
 ### Kubernetes Jobs
 
 Every attempt is a separate Kubernetes Job. The scheduler selects a node group
-through labels, taints, tolerations, and affinity:
+through node selectors, labels, taints, and tolerations:
 
 - Spot attempts run only on the Spot worker node group.
 - fallback and `on_demand_only` attempts run on the On-Demand node group.
@@ -83,8 +84,9 @@ attempt, launches the Job, and stores its name/UID as the external identity.
 
 The worker receives a job ID and generation, loads the job record and latest
 checkpoint, processes bounded units of work, writes checkpoints, and reports
-heartbeats and terminal state. It handles SIGTERM by stopping new work and writing
-a final best-effort checkpoint within the pod termination grace period.
+heartbeats and terminal state. Each completed chunk publishes a checkpoint.
+On SIGTERM, it stops starting new work, preserves the latest completed checkpoint,
+records the interruption, and exits non-zero within the termination grace period.
 
 Generation fencing remains authoritative even if an old worker survives long
 enough to issue another update.
@@ -92,8 +94,8 @@ enough to issue another update.
 ### Node termination handling
 
 EKS managed node groups react to Spot interruption notices and drain the node.
-Kubernetes sends SIGTERM to the worker pod. The worker checkpoints and exits;
-the reconciler then observes the incomplete attempt and creates the next
+Kubernetes sends SIGTERM to the worker pod. The worker preserves its completed
+checkpoint progress and exits; the reconciler then observes the incomplete attempt and creates the next
 generation. AWS Node Termination Handler is not installed for this managed-node
 group deployment.
 
@@ -101,7 +103,8 @@ group deployment.
 
 The API exposes low-cardinality Prometheus metrics at `/system/metrics`, derived
 from persisted job state and never labelled with job IDs. The Helm API Service is
-annotated for Prometheus discovery. Grafana has three dashboards:
+discoverable through annotations or a ServiceMonitor. The demo uses a
+ServiceMonitor with annotation-based scraping disabled. Grafana has three dashboards:
 
 - Reliability: running/queued/failed jobs, checkpoints, recovery success ratio,
   and p50/p95 completed-job duration.

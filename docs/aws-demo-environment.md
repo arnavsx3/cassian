@@ -1,185 +1,68 @@
 # AWS demo environment
 
 Cassian was rebuilt with Terraform on **2026-10-14** in account `161012475209`,
-region `us-east-1`. EKS `cassian-demo` is running in a dedicated Terraform-owned
-VPC with two On-Demand nodes and one Spot node. The new deployment and completed
-100-million-record recovery are recorded in [Terraform validation](terraform-validation.md).
-The environment remains running and incurs charges.
+region `us-east-1`. The environment remains running and incurs charges.
+[Terraform validation](terraform-validation.md) records the live no-change plans,
+Jenkins/Argo CD checks, and completed 100-million-record checkpoint recovery.
 
-## Rebuild and operate
+## Infrastructure ownership
 
-Use [Terraform operations](terraform.md) as the current rebuild specification.
-It covers state bootstrap, durable foundation, runtime, retained-resource
-imports, generated Helm values, deployment, and separate runtime/data cleanup.
-The old AWS CLI restoration helper and fixed cluster JSON have been retired.
-The shared default VPC and historical OIDC provider were not adopted or deleted.
+| State | Resources | Lifetime |
+| --- | --- | --- |
+| Bootstrap | `cassian-terraform-161012475209-us-east-1` S3 state bucket | Versioned, encrypted, private, TLS-only, native locking, protected from destroy |
+| Foundation | `cassian-jobs` DynamoDB table, checkpoint bucket, API/worker ECR repositories | Retained across runtime teardown |
+| Runtime | Dedicated VPC, subnets/routes, EKS, node groups, add-ons, logs, IAM/IRSA | Recreated through Terraform |
 
-## Historical manual configuration and shutdowns — October 10–11
+The checkpoint bucket is `cassian-checkpoints-161012475209-us-east-1`, with
+versioning and the `cassian/checkpoints/` prefix. DynamoDB uses the string
+partition key `job_id`, on-demand capacity, 35-day point-in-time recovery, and
+deletion protection. ECR repositories `cassian-api` and `cassian-worker` use
+immutable tags. Non-empty buckets and ECR repositories are not force-deleted.
 
-The remaining sections preserve the original manually provisioned demo and its
-decommissioning record. Their subnet IDs and OIDC issuer describe that historical
-environment; they are not the current Terraform rebuild inputs. The original
-networking/IAM resources were retained during those shutdowns. Terraform later
-adopted only the Cassian roles and their policies and created a dedicated network.
+## Cluster and capacity
 
-### Cluster
-
-| Setting | Selected value |
+| Setting | Current configuration |
 | --- | --- |
-| AWS Region | `us-east-1` |
-| Cluster name | `cassian-demo` |
-| Provisioning mode | EKS custom configuration; EKS Auto Mode disabled |
-| Kubernetes version | `1.36` with Standard support |
-| Cluster access | EKS API authentication; bootstrap administrator enabled |
-| IP family | IPv4 |
-| Endpoint access | Public and private |
-| Control-plane egress | AWS managed |
-| Control-plane scaling | Standard tier; custom configuration disabled |
-| Envelope encryption | AWS-owned key |
-| ARC zonal shift | Disabled |
-| Deletion protection | Disabled for this disposable demo environment |
+| Cluster | `cassian-demo`, Kubernetes `1.36`, Standard support, API authentication |
+| Network | Dedicated VPC, two public worker subnets in `us-east-1a` and `us-east-1b`, Internet Gateway; no NAT gateway |
+| EKS endpoint | Private enabled; public restricted to explicit operator CIDRs |
+| Application access | ClusterIP services and local port forwards; no public ingress or load balancer |
+| On-Demand pool | `cassian-on-demand`: `m7i-flex.large`, desired/min/max `2/1/2`, capacity label `on-demand` |
+| Spot pool | `cassian-spot`: `m7i-flex.large`, desired/min/max `1/0/2`, capacity label `spot`, taint `cassian.io/spot=true:NoSchedule` |
+| Worker nodes | AL2023 x86_64 standard AMI, 20-GiB root disks, no SSH remote access |
+| Managed add-ons | VPC CNI `v1.22.4-eksbuild.3`, CoreDNS `v1.14.7-eksbuild.10`, kube-proxy `v1.36.0-eksbuild.25` |
+| Control-plane logs | API, audit, authenticator, controller manager, scheduler; seven-day retention |
 
-The public endpoint allowlist is temporarily `0.0.0.0/0` because the operator
-uses a changing mobile-hotspot address. Restrict it to a trusted CIDR or use
-private endpoint access with an in-VPC runner before production use.
+Terraform inputs and outputs are authoritative for allocated resource IDs and
+the operator endpoint allowlist. A changed mobile-hotspot IP needs a reviewed
+runtime update; do not widen the endpoint to unrestricted access.
 
-### Networking
+## Application and workload identities
 
-The cluster uses default VPC `vpc-01dd94f667a139e37` and these public subnets:
+The API, controller, and worker service accounts in namespace `cassian` use
+`CassianApiRole`, `CassianControllerRole`, and `CassianWorkerRole` respectively.
+Each role trusts only its matching service account and the current EKS OIDC
+issuer. Terraform derives that issuer from the cluster when rebuilding.
+The API accesses job records, the controller also reads checkpoints, and the
+worker reads/writes job records and checkpoints. Pods contain no AWS keys.
 
-| Availability Zone | Subnet ID | CIDR |
-| --- | --- | --- |
-| `us-east-1a` | `subnet-00bb3908271f9e406` | `172.31.0.0/20` |
-| `us-east-1b` | `subnet-03566638b7bf9553a` | `172.31.80.0/20` |
-| `us-east-1c` | `subnet-0ee0da60565cf7b09` | `172.31.16.0/20` |
-| `us-east-1d` | `subnet-0b74dbb9f8d32663d` | `172.31.32.0/20` |
-| `us-east-1f` | `subnet-0a83cf8a5851dd635` | `172.31.64.0/20` |
+[The generated demo values](../charts/cassian/values-cassian-demo.yaml) supply
+resource names, roles, scheduling, and monitoring configuration. Jenkins
+publishes the tested chart and exact ECR digests under `deploy/release/`;
+Argo CD applies that snapshot. Helm owns application resources, monitoring,
+and Argo CD; Cassian owns individual worker Jobs.
 
-Each subnet must retain automatic public IPv4 assignment and an Internet
-Gateway route. The initial node group failed with `ImagePullBackOff` until the
-node role received private ECR pull permission; CNI `NotReady` was only the
-downstream symptom.
+## Operate and rebuild
 
-### EKS add-ons and logs
+Use [Terraform operations](terraform.md) to provision, export the environment,
+bootstrap the cluster, or tear down runtime separately from durable data.
+[Delivery](delivery.md), [monitoring](monitoring.md), and the
+[recovery runbook](demo.md) cover application operations.
+The manual restoration script and fixed cluster JSON have been removed.
+The shared default VPC and historical OIDC provider remain outside Terraform
+ownership; the retained Cassian IAM roles and policies were explicitly adopted.
 
-| Component | Configuration |
-| --- | --- |
-| Amazon VPC CNI | `v1.22.4-eksbuild.3` |
-| CoreDNS | `v1.14.7-eksbuild.10` |
-| kube-proxy | `v1.36.0-eksbuild.25` |
-| Amazon Managed Prometheus | Not enabled; Cassian uses a Helm-installed stack |
-| CloudWatch Observability add-on | Not enabled |
-| Network monitoring | Disabled |
-| Control-plane logs | API, Audit, Authenticator, Controller manager, Scheduler enabled |
-
-### Node IAM role
-
-Both node groups use `CassianEKSNodeRole`. It must retain:
-
-- `AmazonEKSWorkerNodePolicy`
-- `AmazonEC2ContainerRegistryPullOnly`
-- `AmazonEKS_CNI_Policy`
-
-`AmazonEC2ContainerRegistryPullOnly` lets nodes obtain an ECR authorization
-token and pull the VPC CNI and kube-proxy images. Public-ECR read permission is
-not required for Cassian.
-
-### Managed node groups
-
-| Node group | Capacity | Instance type | Disk | Desired / min / max | Label | Taint |
-| --- | --- | --- | --- | --- | --- | --- |
-| `cassian-on-demand` | On-Demand | `m7i-flex.large` | 20 GiB | 2 / 1 / 2 | `cassian.io/capacity=on-demand` | None |
-| `cassian-spot` | Spot | `m7i-flex.large` | 20 GiB | 1 / 0 / 2 | `cassian.io/capacity=spot` | `cassian.io/spot=true:NoSchedule` |
-
-Both use the Amazon Linux 2023 x86_64 standard EKS AMI, the five subnets above,
-no SSH remote access, no warm pool, default update strategy, and node auto
-repair disabled. The Spot taint keeps API/controller pods on On-Demand capacity;
-Cassian worker Jobs tolerate it only for Spot attempts.
-
-During the interruption demonstration, the On-Demand desired capacity was
-temporarily raised to `2` (within its configured maximum of `2`) so there was a
-full vCPU available for a fallback worker alongside the control plane and
-monitoring workloads.
-
-### Application AWS resources
-
-| Resource | Demo value | Configuration |
-| --- | --- | --- |
-| DynamoDB table | `cassian-jobs` | String partition key `job_id`; on-demand capacity; PITR retained for 35 days |
-| Checkpoint bucket | `cassian-checkpoints-161012475209-us-east-1` | Private bucket for the `cassian/checkpoints/` prefix |
-| API ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api` | Private repository |
-| Worker ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker` | Private repository |
-| EKS OIDC provider | `oidc.eks.us-east-1.amazonaws.com/id/419491AAAD4B412D832EB5814E0EC361` | New cluster issuer for the 2026-10-11 rebuild; distinct from GitHub OIDC |
-
-### Workload identities (IRSA)
-
-The Helm chart creates these service accounts in the `cassian` namespace. The
-following roles trust only their matching service account through the EKS OIDC
-provider, so no AWS access keys are placed in Pods.
-
-| Service account | IAM role | Access |
-| --- | --- | --- |
-| `cassian-api` | `arn:aws:iam::161012475209:role/CassianApiRole` | DynamoDB job reads, writes, scans, and table description |
-| `cassian-controller` | `arn:aws:iam::161012475209:role/CassianControllerRole` | DynamoDB job access and checkpoint reads |
-| `cassian-worker` | `arn:aws:iam::161012475209:role/CassianWorkerRole` | DynamoDB job reads/writes and checkpoint reads/writes |
-
-The account-specific environment overlay is
-[`values-cassian-demo.yaml`](../charts/cassian/values-cassian-demo.yaml). It sets
-the AWS resources, service-account roles, replicas, and monitoring selection.
-Jenkins supplies the current API/controller and worker ECR repositories and
-immutable digests in `deploy/release/chart/values-release.yaml`. Argo CD combines
-production, environment, and release values; the environment overlay alone is
-not a complete release.
-
-### Decommissioning record
-
-After the recovery demonstration, the EKS cluster and managed node groups,
-Helm workloads, ECR repositories/images, DynamoDB table, S3 checkpoint bucket,
-and EKS CloudWatch log group were deleted. The IAM roles and OIDC identity
-providers were intentionally retained for a future reproducible deployment.
-
-On 2026-10-11, the resources were restored with the existing VPC and IAM roles.
-The old EKS OIDC provider was replaced with the new issuer listed above, and
-all three application-role trusts were updated. The separate GitHub provider
-was retained. The saved local API and worker images were scanned and restored
-to ECR before the first fresh Jenkins release.
-
-After the Jenkins/Argo CD and application checks, a second shutdown on
-2026-10-11 removed the cluster, both managed node groups and their EC2 workers,
-the three root EBS volumes and worker public IPv4 addresses, both ECR
-repositories and all images, the DynamoDB table, the S3 checkpoint bucket and
-its contents, the remaining `cassian-jobs` SQS queue, and the EKS CloudWatch
-log group. The account's old Aurora snapshot `database-1-final-snapshot` was
-also deleted; that snapshot was not part of Cassian.
-
-The final account sweep on 2026-10-11 checked all 17 enabled regions and found
-no remaining billable resources in the checked services. EKS clusters, live
-EC2 instances, EBS volumes/snapshots, ECR repositories, S3 buckets, DynamoDB
-tables/backups, RDS databases/snapshots, load balancers, NAT gateways, public-IP
-allocations, CloudWatch log groups/alarms, SQS queues, Auto Scaling groups, and
-active Spot requests were absent. The local Jenkins agent was confirmed offline.
-
-The VPC, subnets, Internet Gateway, IAM roles/policies, and OIDC providers were
-retained because they have no standing resource charges and support rebuilding.
-Local Docker images and the checked-in configuration and validation evidence
-remain available. Old job records, checkpoints, and the Aurora backup were
-deleted; infrastructure restoration creates a fresh environment.
-
-The local Jenkins inbound agent was stopped so queued builds cannot publish
-while AWS is absent. The Jenkins installation, job, credentials, and build
-history remain local. The current rebuild procedure is now [Terraform operations](terraform.md),
-followed by monitoring/Argo CD bootstrap and a fresh Jenkins release. A recreated EKS cluster has a new OIDC issuer; Terraform now updates the workload-role trusts from the recreated cluster issuer.
-
-The original stored proof is in [`images/demo`](images/demo/). Check the restored
-resources before running the recovery procedure. If the disposable environment
-has since been removed, use [Terraform operations](terraform.md), then complete a
-Jenkins release and Argo CD sync before testing recovery.
-
-AWS Node Termination Handler is intentionally not installed. Both capacity
-pools are EKS managed node groups, for which the upstream handler documents
-that it is unnecessary. EKS handles managed-node-group Spot interruptions;
-Cassian handles the workload-level retry and checkpoint recovery after the
-worker Pod is removed.
-
-See [Monitoring setup](monitoring.md) and [EKS recovery demonstration](demo.md)
-for deployment and final proof.
+The [October 10–11 manual environment and shutdown record](history/aws-demo-2026-10-11.md),
+[October 11 delivery validation](history/delivery-validation-2026-10-11.md), and
+[original screenshots](images/demo/) are historical evidence. Their old subnet
+IDs, OIDC issuer, and deleted-image references are not rebuild inputs.

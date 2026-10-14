@@ -110,7 +110,7 @@ Then complete one successful Jenkins release to populate `deploy/release/` on
 `main`. Apply the Application once:
 
 ```bash
-kubectl apply -f deploy/argocd/application.yaml
+python3 deploy/bootstrap-cluster.py application
 ```
 
 It follows `main` at `deploy/release/chart`, where `ci/promote-release.sh` publishes
@@ -151,24 +151,22 @@ verify and publish it.
 
 The local Jenkins job, ECR publication, and Argo CD automatic sync were validated
 on 2026-10-11, then rebuilt and revalidated with Terraform on 2026-10-14. See
-[Terraform validation](terraform-validation.md) for the current deployment. See [Delivery validation](delivery-validation.md) for results.
+[Terraform validation](terraform-validation.md) for the current deployment and
+[October 11 delivery validation](history/delivery-validation-2026-10-11.md) for historical results.
 Recreating this setup still requires the configured external services and an
 online local agent with a current AWS login.
 
 ## Resuming after a runtime shutdown
 
-The October 11 shutdown below is historical. The demo was rebuilt on October 14
-and remains running after Terraform validation. For future runtime shutdowns,
-use [Terraform operations](terraform.md) to reapply runtime, regenerate the
-non-secret environment, and bootstrap the cluster. Foundation/images survive
-ordinary runtime teardown; fresh code still requires a Jenkins release.
+Ordinary runtime teardown preserves the foundation: ECR images, job records,
+and checkpoints remain. Follow [Terraform operations](terraform.md) to review
+and apply the runtime rebuild, export fresh environment values, update kubeconfig,
+and bootstrap monitoring and Argo CD. Review/commit any changed Helm values and
+complete a Jenkins release before installing the Application with the guarded
+bootstrap helper. Existing release images survive runtime-only teardown; if
+foundation resources were also deleted, republish the images before deploying.
 
-The AWS demo was decommissioned after validation on 2026-10-11, and the local
-`cassian-local` agent was stopped. The Jenkins service and saved job/build
-history remain available; Argo CD and the monitoring stack were in the deleted
-EKS cluster. Restore AWS using [Terraform operations](terraform.md),
-bootstrap monitoring and Argo CD using the commands above, and reconnect the
-existing local agent in a dedicated terminal:
+Reconnect the existing local agent in a dedicated terminal if it was stopped:
 
 ```bash
 java -jar .cassian-local/agent.jar \
@@ -178,31 +176,32 @@ java -jar .cassian-local/agent.jar \
   -workDir "$PWD/.cassian-local/agent"
 ```
 
-This reconnects the already configured agent without changing Jenkins job
-configuration. If the local agent files are missing or the Jenkins setup must
-be recreated, use `deploy/jenkins/configure.py` with an administrator API token
-as documented above. Complete a fresh Jenkins release before applying the Argo
-CD Application: the saved release points at images from the deleted ECR
-repositories. Restart the local port forwards after the services are healthy.
+If the local agent files are missing or Jenkins needs reconfiguration, use
+`deploy/jenkins/configure.py` with a private administrator token file as above.
+Restart local port forwards after Argo CD reports the application healthy.
+The [October 11 shutdown](history/aws-demo-2026-10-11.md) deleted foundation
+resources too; that dated event does not describe the current environment.
 
 ## Local access
 
 Jenkins is at `http://localhost:8080/job/cassian/job/main/`. The current local
 port forwards expose Argo CD at `https://127.0.0.1:8081`, Grafana at
 `http://127.0.0.1:3000`, Prometheus at `http://127.0.0.1:9090`, and the API at
-`http://127.0.0.1:8000`. After a reboot, start each needed port forward in its
-own terminal:
+`http://127.0.0.1:8000`. After a reboot, read the context from the exported
+environment, then start each needed forward in its own terminal with that
+variable set:
 
 ```bash
-kubectl -n argocd port-forward svc/argocd-server 8081:443
-kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
-kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090
-kubectl -n cassian port-forward svc/cassian-cassian-api 8000:8000
+export CASSIAN_CONTEXT=$(python3 -c 'import json; print(json.load(open(".cassian-local/environment.json"))["cluster_context"])')
+kubectl --context "$CASSIAN_CONTEXT" -n argocd port-forward svc/argocd-server 8081:443
+kubectl --context "$CASSIAN_CONTEXT" -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
+kubectl --context "$CASSIAN_CONTEXT" -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090
+kubectl --context "$CASSIAN_CONTEXT" -n cassian port-forward svc/cassian-cassian-api 8000:8000
 ```
 
 Argo CD and Grafana use username `admin`. Retrieve their demo passwords locally:
 
 ```bash
-argocd admin initial-password -n argocd
-kubectl -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d
+kubectl --context "$CASSIAN_CONTEXT" -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d
+kubectl --context "$CASSIAN_CONTEXT" -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d
 ```

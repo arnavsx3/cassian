@@ -22,9 +22,10 @@ The latest Terraform-created environment and completed recovery are recorded in
 - The cluster context targets the non-production demo cluster:
 
 ```bash
-kubectl config current-context
-kubectl -n cassian get deploy,pods
-kubectl -n cassian get nodes -L cassian.io/capacity
+export CASSIAN_CONTEXT=$(python3 -c 'import json; print(json.load(open(".cassian-local/environment.json"))["cluster_context"])')
+printf '%s\n' "$CASSIAN_CONTEXT"
+kubectl --context "$CASSIAN_CONTEXT" -n cassian get deploy,pods
+kubectl --context "$CASSIAN_CONTEXT" get nodes -L cassian.io/capacity
 ```
 
 Do not continue unless the selected node has
@@ -33,18 +34,23 @@ Do not continue unless the selected node has
 ## Run
 
 Port-forward the API and submit a workload long enough to interrupt before it
-completes:
+completes. Start the port forward in a separate terminal with
+`CASSIAN_CONTEXT` set as above:
 
 ```bash
-kubectl -n cassian port-forward service/cassian-cassian-api 8000:8000
+kubectl --context "$CASSIAN_CONTEXT" -n cassian port-forward service/cassian-cassian-api 8000:8000
+```
 
+In the submission terminal:
+
+```bash
 curl -fsS -X POST http://127.0.0.1:8000/jobs \
   -H 'content-type: application/json' \
   -d '{"total_records":1000000000,"chunk_size":50000,"required_vcpus":1,"required_memory_gib":1,"execution_policy":"spot_preferred","max_spot_interruptions":1}' \
   | tee /tmp/cassian-demo-job.json
 
 JOB_ID=$(jq -r .job_id /tmp/cassian-demo-job.json)
-kubectl -n cassian get jobs,pods -l cassian.io/job-id="$JOB_ID" -w
+kubectl --context "$CASSIAN_CONTEXT" -n cassian get jobs,pods -l cassian.io/job-id="$JOB_ID" -w
 ```
 
 The demo requests one CPU because a two-vCPU `m7i-flex.large` node has less
@@ -68,13 +74,15 @@ Observe the controller create a higher-generation worker Job. With
 `cassian.io/placement=on_demand`:
 
 ```bash
-kubectl -n cassian get jobs -l cassian.io/job-id="$JOB_ID" \
+kubectl --context "$CASSIAN_CONTEXT" -n cassian get jobs -l cassian.io/job-id="$JOB_ID" \
   -L cassian.io/generation,cassian.io/placement
 curl -fsS "http://127.0.0.1:8000/jobs/$JOB_ID" | jq '{status,worker_generation,processed_records,latest_checkpoint_key,spot_interruption_count,recovery_count,attempts}'
 ```
 
 Wait for `status` to become `COMPLETED`. The second attempt must begin from the
-last persisted checkpoint rather than record zero progress.
+last persisted checkpoint rather than record zero progress. If you drained a
+node, uncordon that exact demo node after collecting evidence and verify it is
+Ready again before another run.
 
 ## Evidence checklist
 
@@ -102,7 +110,7 @@ On-Demand, and the job completes.
 
 The original `cassian-demo` demonstration was validated and then decommissioned
 on 2026-10-10. The environment was restored and revalidated on 2026-10-11; see
-[Delivery validation](delivery-validation.md). Original screenshot evidence is retained in
+[Delivery validation](history/delivery-validation-2026-10-11.md). Original screenshot evidence is retained in
 [`images/demo`](images/demo/):
 
 - `01-cluster-capacity.png`: dedicated Spot and On-Demand nodes.
