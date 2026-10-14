@@ -1,6 +1,9 @@
 # Terraform integration plan
 
-Status: proposed; no Terraform resources have been implemented or applied.
+Status: implementation and live deployment/recovery validated on 2026-10-14.
+This document preserves the original plan; use [operations](terraform.md) and
+[validation](terraform-validation.md) for the implemented workflow and evidence.
+Runtime teardown/rebuild is documented but was not executed after validation.
 Date: 2026-10-14.
 
 ## Intended outcome

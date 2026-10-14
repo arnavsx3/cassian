@@ -7,6 +7,11 @@ group.
 
 ## Preconditions
 
+Provision AWS through [Terraform](terraform.md), export the environment, and
+complete bootstrap plus a Jenkins/Argo CD release before running this procedure.
+The latest Terraform-created environment and completed recovery are recorded in
+[Terraform validation](terraform-validation.md).
+
 - Cassian is installed from digest-pinned images with the controller running.
 - DynamoDB, S3, ECR, IRSA, the Spot and On-Demand node groups, Prometheus, and
   Grafana are healthy. AWS Node Termination Handler is not required for EKS

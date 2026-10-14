@@ -150,16 +150,23 @@ To redeploy earlier source, revert the source change on `main` and let Jenkins
 verify and publish it.
 
 The local Jenkins job, ECR publication, and Argo CD automatic sync were validated
-on 2026-10-11. See [Delivery validation](delivery-validation.md) for results.
+on 2026-10-11, then rebuilt and revalidated with Terraform on 2026-10-14. See
+[Terraform validation](terraform-validation.md) for the current deployment. See [Delivery validation](delivery-validation.md) for results.
 Recreating this setup still requires the configured external services and an
 online local agent with a current AWS login.
 
-## Resuming after the demo shutdown
+## Resuming after a runtime shutdown
+
+The October 11 shutdown below is historical. The demo was rebuilt on October 14
+and remains running after Terraform validation. For future runtime shutdowns,
+use [Terraform operations](terraform.md) to reapply runtime, regenerate the
+non-secret environment, and bootstrap the cluster. Foundation/images survive
+ordinary runtime teardown; fresh code still requires a Jenkins release.
 
 The AWS demo was decommissioned after validation on 2026-10-11, and the local
 `cassian-local` agent was stopped. The Jenkins service and saved job/build
 history remain available; Argo CD and the monitoring stack were in the deleted
-EKS cluster. Restore AWS using [AWS demo environment](aws-demo-environment.md),
+EKS cluster. Restore AWS using [Terraform operations](terraform.md),
 bootstrap monitoring and Argo CD using the commands above, and reconnect the
 existing local agent in a dedicated terminal:
 

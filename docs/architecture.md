@@ -126,6 +126,13 @@ Job IDs belong in logs and traces, not metric labels.
 
 ## Deployment flow
 
+Terraform provisions the AWS network, EKS cluster/capacity/add-ons, IAM/IRSA,
+logs, S3 checkpoints, DynamoDB, and ECR. Separate backend, foundation, and
+runtime states preserve durable resources during ordinary cluster shutdown.
+Its validated outputs supply Helm environment values and cluster bootstrap.
+Terraform does not own Helm releases or generation-scoped worker Jobs. See
+[Terraform operations](terraform.md) and [ADR 0003](decisions/0003-terraform-ownership-and-state.md).
+
 Jenkins runs tests, linting, and Helm validation, builds API and worker images,
 scans both with Trivy, and pushes them to ECR. It publishes a tested chart and
 exact image digests to `deploy/release/` on `main`. Argo CD renders that Helm chart

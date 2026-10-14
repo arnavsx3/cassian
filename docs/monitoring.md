@@ -6,6 +6,10 @@ in logs and traces rather than becoming Prometheus labels.
 
 ## Prerequisites
 
+Provision AWS and export `.cassian-local/environment.json` using
+[Terraform operations](terraform.md). The bootstrap helper validates that
+contract and uses its cluster context.
+
 Install Prometheus Operator and Grafana in the target EKS cluster (for example,
 the `kube-prometheus-stack` Helm release). Its Grafana sidecar must watch
 ConfigMaps labelled `grafana_dashboard: "1"`. Enable the chart's

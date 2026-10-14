@@ -93,7 +93,9 @@ five historical roles, four managed-policy attachments, and three inline
 policies. Copy only the mappings for resources that actually exist into ignored
 `adoption.tf`. Inspect the policies and consumers before adopting roles. Keep
 unrelated IAM and OIDC providers out of Terraform ownership. A fresh account
-requires no adoption file. The provider checks the account ID on every root.
+requires no adoption file. After successful adoption, archive/remove the local
+import mappings before a future destroy/rebuild. The provider checks the account
+ID on every root.
 
 ```bash
 python3 deploy/aws/terraform.py runtime plan -out=runtime.tfplan

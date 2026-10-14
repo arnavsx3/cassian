@@ -19,8 +19,9 @@ capacity instead of gambling on another Spot attempt.
 
 It is deliberately complete as an operational exercise: the application is
 tested, containerised, published to ECR, and observed through Prometheus and
-Grafana. Delivery is defined by Jenkins for CI and Argo CD for Helm-based CD
-to EKS. The recovery path
+Grafana. Terraform provisions the AWS environment, with separate state for the backend,
+durable data, and cluster runtime. Delivery is defined by Jenkins for CI and
+Argo CD for Helm-based CD to EKS. The recovery path
 was validated with a real controlled node drain—not a simulated retry.
 
 ## What makes Cassian useful
@@ -33,6 +34,8 @@ was validated with a real controlled node drain—not a simulated retry.
   worker from overwriting the live job after a recovery.
 - **Operational proof:** Kubernetes placement, append-only attempt history,
   checkpoint continuity, and Grafana metrics all make the recovery visible.
+- **Reproducible AWS infrastructure:** Terraform owns the dedicated VPC, EKS,
+  managed capacity, data stores, image repositories, and workload roles.
 - **Workload identity:** Pods use EKS IRSA for AWS access. Jenkins uses the
   AWS credential provider configured on its agent.
 
@@ -54,6 +57,7 @@ flowchart TB
         Grafana[Grafana] --> Prometheus
     end
 
+    Terraform[Terraform AWS provisioning] --> EKS
     Drain[Node drain / Spot interruption] -->|SIGTERM| Spot
     Jenkins[Jenkins CI] --> ECR[Amazon ECR]
     Jenkins -->|tested chart + image digests| Git[main: deploy/release]
@@ -63,12 +67,19 @@ flowchart TB
 
 ## Real recovery demonstration
 
-The screenshots below record the 2026-10-10 EKS demonstration. That environment
-was decommissioned after validation and restored on 2026-10-11 for Jenkins and
-Argo CD. After those checks, the AWS demo was decommissioned again on
-2026-10-11 to stop ongoing charges. The local Jenkins agent is paused. See
-[the validation record](docs/delivery-validation.md) and
-[the infrastructure restoration runbook](docs/aws-demo-environment.md).
+The AWS environment was rebuilt with Terraform on **2026-10-14**. Jenkins
+passed 63 application/delivery tests, 7 Terraform tests, Helm validation, and
+both image scans; Argo CD deployed the release successfully. A controlled Spot
+node drain recovered a **100-million-record** job onto On-Demand and completed
+it with an independently verified checksum. All three Terraform roots returned
+no-change plans. See [the Terraform validation record](docs/terraform-validation.md)
+and [the operating guide](docs/terraform.md).
+
+The demo remains running and incurs AWS charges. Runtime teardown preserves
+checkpoints, job records, image repositories, and Terraform state; full data
+cleanup is a separate operation. The screenshots below preserve the original
+**2026-10-10** demonstration; its environment was shut down after validation and
+again after the October 11 Jenkins/Argo CD checks.
 
 ### 1. Dedicated capacity pools
 
@@ -150,6 +161,7 @@ recovery counters alongside checkpoint freshness.
 | Work orchestration | Kubernetes Jobs on Amazon EKS |
 | Durable job state | Amazon DynamoDB |
 | Checkpoints | Amazon S3 |
+| AWS provisioning | Terraform, versioned S3 state with native locking |
 | Container delivery | Docker, Jenkins, Trivy, Amazon ECR, Helm, Argo CD |
 | Workload identity | EKS IRSA |
 | Observability | Prometheus and Grafana |
@@ -163,6 +175,7 @@ deploy/argocd/           Argo CD application
 deploy/monitoring/       Prometheus/Grafana stack values
 deploy/release/          Tested chart snapshot and image digests on main
 docs/                    Architecture, deployment records, runbooks, and evidence
+infra/terraform/         Backend, durable foundation, and EKS runtime roots
 src/cassian/
 ├── api/                 FastAPI routes
 ├── controller/          Reconciliation and worker dispatch
@@ -199,6 +212,8 @@ botocore stubs and does not contact AWS.
 
 - [System architecture](docs/architecture.md)
 - [Job lifecycle and safety invariants](docs/job-lifecycle.md)
+- [Terraform provisioning and operations](docs/terraform.md)
+- [Terraform deployment and recovery validation](docs/terraform-validation.md)
 - [AWS demo configuration and decommissioning record](docs/aws-demo-environment.md)
 - [EKS recovery runbook](docs/demo.md)
 - [Helm, Prometheus, and Grafana setup](docs/monitoring.md)

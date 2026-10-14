@@ -1,40 +1,28 @@
 # AWS demo environment
 
-This records the EKS environment used for the Cassian demo. It was intentionally
-decommissioned on 2026-10-10 and restored on 2026-10-11 for Jenkins CI and Argo CD
-delivery, using the same cluster, node-group, network, and application-resource
-configuration. After validation, it was decommissioned again on 2026-10-11 to
-stop ongoing charges. The configuration below is the rebuild specification,
-not a list of currently running resources. It is a disposable demo environment. See the
-[delivery validation record](delivery-validation.md) for the live checks.
+Cassian was rebuilt with Terraform on **2026-10-14** in account `161012475209`,
+region `us-east-1`. EKS `cassian-demo` is running in a dedicated Terraform-owned
+VPC with two On-Demand nodes and one Spot node. The new deployment and completed
+100-million-record recovery are recorded in [Terraform validation](terraform-validation.md).
+The environment remains running and incurs charges.
 
-## Restore the demo
+## Rebuild and operate
 
-The checked-in AWS CLI inputs reuse the existing network and IAM roles. Run
-these phases from the repository root using an authenticated AWS CLI session
-for account `161012475209`:
+Use [Terraform operations](terraform.md) as the current rebuild specification.
+It covers state bootstrap, durable foundation, runtime, retained-resource
+imports, generated Helm values, deployment, and separate runtime/data cleanup.
+The old AWS CLI restoration helper and fixed cluster JSON have been retired.
+The shared default VPC and historical OIDC provider were not adopted or deleted.
 
-```bash
-python3 deploy/aws/restore-demo.py foundation
-# Wait for cassian-demo to become ACTIVE, then:
-python3 deploy/aws/restore-demo.py compute
-python3 deploy/aws/restore-demo.py identity
-aws eks update-kubeconfig --name cassian-demo --region us-east-1
-```
+## Historical manual configuration and shutdowns — October 10–11
 
-The foundation phase starts cluster creation and restores ECR, the private S3
-bucket, and DynamoDB with 35-day PITR. The compute phase requests the three
-pinned managed add-ons and the original two node groups. The identity phase
-creates the new EKS OIDC provider, updates the three existing workload-role
-trusts. The one-time removal of the prior EKS provider was completed during
-the 2026-10-11 restoration; it is not repeated by this helper. The helper leaves
-other OIDC providers alone. Re-running a phase skips resources
-that already exist; it does not reconcile configuration drift or destroy data.
+The remaining sections preserve the original manually provisioned demo and its
+decommissioning record. Their subnet IDs and OIDC issuer describe that historical
+environment; they are not the current Terraform rebuild inputs. The original
+networking/IAM resources were retained during those shutdowns. Terraform later
+adopted only the Cassian roles and their policies and created a dedicated network.
 
-Infrastructure restoration is an operator task, separate from Jenkins CI and
-Argo CD application delivery. See [Delivery pipeline](delivery.md).
-
-## Cluster
+### Cluster
 
 | Setting | Selected value |
 | --- | --- |
@@ -55,7 +43,7 @@ The public endpoint allowlist is temporarily `0.0.0.0/0` because the operator
 uses a changing mobile-hotspot address. Restrict it to a trusted CIDR or use
 private endpoint access with an in-VPC runner before production use.
 
-## Networking
+### Networking
 
 The cluster uses default VPC `vpc-01dd94f667a139e37` and these public subnets:
 
@@ -72,7 +60,7 @@ Gateway route. The initial node group failed with `ImagePullBackOff` until the
 node role received private ECR pull permission; CNI `NotReady` was only the
 downstream symptom.
 
-## EKS add-ons and logs
+### EKS add-ons and logs
 
 | Component | Configuration |
 | --- | --- |
@@ -84,7 +72,7 @@ downstream symptom.
 | Network monitoring | Disabled |
 | Control-plane logs | API, Audit, Authenticator, Controller manager, Scheduler enabled |
 
-## Node IAM role
+### Node IAM role
 
 Both node groups use `CassianEKSNodeRole`. It must retain:
 
@@ -96,7 +84,7 @@ Both node groups use `CassianEKSNodeRole`. It must retain:
 token and pull the VPC CNI and kube-proxy images. Public-ECR read permission is
 not required for Cassian.
 
-## Managed node groups
+### Managed node groups
 
 | Node group | Capacity | Instance type | Disk | Desired / min / max | Label | Taint |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -113,7 +101,7 @@ temporarily raised to `2` (within its configured maximum of `2`) so there was a
 full vCPU available for a fallback worker alongside the control plane and
 monitoring workloads.
 
-## Application AWS resources
+### Application AWS resources
 
 | Resource | Demo value | Configuration |
 | --- | --- | --- |
@@ -123,7 +111,7 @@ monitoring workloads.
 | Worker ECR repository | `161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker` | Private repository |
 | EKS OIDC provider | `oidc.eks.us-east-1.amazonaws.com/id/419491AAAD4B412D832EB5814E0EC361` | New cluster issuer for the 2026-10-11 rebuild; distinct from GitHub OIDC |
 
-## Workload identities (IRSA)
+### Workload identities (IRSA)
 
 The Helm chart creates these service accounts in the `cassian` namespace. The
 following roles trust only their matching service account through the EKS OIDC
@@ -143,7 +131,7 @@ immutable digests in `deploy/release/chart/values-release.yaml`. Argo CD combine
 production, environment, and release values; the environment overlay alone is
 not a complete release.
 
-## Decommissioning record
+### Decommissioning record
 
 After the recovery demonstration, the EKS cluster and managed node groups,
 Helm workloads, ECR repositories/images, DynamoDB table, S3 checkpoint bucket,
@@ -179,15 +167,12 @@ deleted; infrastructure restoration creates a fresh environment.
 
 The local Jenkins inbound agent was stopped so queued builds cannot publish
 while AWS is absent. The Jenkins installation, job, credentials, and build
-history remain local. Restore the foundation, compute, and identity phases
-above, bootstrap monitoring and Argo CD as documented in
-[Delivery pipeline](delivery.md), then reconnect the agent and complete a new
-Jenkins release. A recreated EKS cluster has a new OIDC issuer; always run the
-identity phase to update the existing workload-role trusts.
+history remain local. The current rebuild procedure is now [Terraform operations](terraform.md),
+followed by monitoring/Argo CD bootstrap and a fresh Jenkins release. A recreated EKS cluster has a new OIDC issuer; Terraform now updates the workload-role trusts from the recreated cluster issuer.
 
 The original stored proof is in [`images/demo`](images/demo/). Check the restored
 resources before running the recovery procedure. If the disposable environment
-has since been removed, use the restoration phases above, then complete a
+has since been removed, use [Terraform operations](terraform.md), then complete a
 Jenkins release and Argo CD sync before testing recovery.
 
 AWS Node Termination Handler is intentionally not installed. Both capacity
