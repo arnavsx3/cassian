@@ -77,9 +77,12 @@ it with an independently verified checksum. All three Terraform roots returned
 no-change plans. See [the Terraform validation record](docs/terraform-validation.md)
 and [the operating guide](docs/terraform.md).
 
-The demo remains running and incurs AWS charges. Runtime teardown preserves
-checkpoints, job records, image repositories, and Terraform state; full data
-cleanup is a separate operation. The screenshots below preserve the original
+The Terraform-managed demo was fully decommissioned on **2026-10-14**, including
+its durable stores, images, and state bucket. See [the shutdown record](docs/history/terraform-shutdown-2026-10-14.md)
+for deletion and account-verification results; use the operating guide to rebuild.
+Runtime-only teardown normally preserves durable resources; this cleanup removed
+them as well, with local validation evidence retained. The screenshots below
+preserve the original
 **2026-10-10** demonstration; its environment was shut down after validation and
 again after the October 11 Jenkins/Argo CD checks.
 

@@ -3,7 +3,9 @@
 Cassian was rebuilt in AWS account `161012475209`, region `us-east-1`, using
 Terraform **1.16.6** and AWS provider **6.68.0**. This is a live validation record,
 separate from the earlier manual demonstrations and mocked infrastructure tests.
-The environment remains running after these checks; it incurs AWS charges.
+The environment was subsequently fully decommissioned at the operator's request
+on the same day. See [the shutdown record](history/terraform-shutdown-2026-10-14.md)
+for the completed destroys and account audit.
 
 ## Infrastructure and adoption
 
@@ -99,11 +101,13 @@ The consecutive sequences and exact 100,000-record increment verify checkpoint
 continuity across generations. Final checkpoint sequence is 1000. Evidence JSON
 and operator logs are retained locally under
 `.cassian-local/terraform-validation/`; these working artifacts are ignored by
-Git. Durable job/checkpoint evidence also remains in the deployed AWS stores.
+Git. The AWS stores were later deleted during full shutdown; the final job
+records and checkpoints were saved locally before deletion.
 The original October 10 screenshots are preserved separately.
 
 This was a controlled graceful drain, not an actual AWS Spot reclamation or an
-abrupt-loss test. Runtime destroy/rebuild and full data deletion were not
-executed after this validation; the environment remains available. Their
-separate operating procedures are in [Terraform operations](terraform.md).
+abrupt-loss test. Full runtime, foundation, and backend destruction was later
+executed and verified in [the shutdown record](history/terraform-shutdown-2026-10-14.md).
+A rebuild after that destruction has not been tested. Separate operating
+procedures are in [Terraform operations](terraform.md).
 Pricing remains unset, so no cost-savings figure is claimed.

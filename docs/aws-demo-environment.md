@@ -1,7 +1,10 @@
 # AWS demo environment
 
 Cassian was rebuilt with Terraform on **2026-10-14** in account `161012475209`,
-region `us-east-1`. The environment remains running and incurs charges.
+region `us-east-1`, then **fully decommissioned later that day**. No running
+demo remains. [The full shutdown record](history/terraform-shutdown-2026-10-14.md)
+lists the Terraform destroys and final account audit. The configuration below
+describes the validated deployment and what Terraform creates when rebuilding.
 [Terraform validation](terraform-validation.md) records the live no-change plans,
 Jenkins/Argo CD checks, and completed 100-million-record checkpoint recovery.
 
@@ -21,7 +24,7 @@ immutable tags. Non-empty buckets and ECR repositories are not force-deleted.
 
 ## Cluster and capacity
 
-| Setting | Current configuration |
+| Setting | Last validated configuration |
 | --- | --- |
 | Cluster | `cassian-demo`, Kubernetes `1.36`, Standard support, API authentication |
 | Network | Dedicated VPC, two public worker subnets in `us-east-1a` and `us-east-1b`, Internet Gateway; no NAT gateway |
@@ -33,7 +36,7 @@ immutable tags. Non-empty buckets and ECR repositories are not force-deleted.
 | Managed add-ons | VPC CNI `v1.22.4-eksbuild.3`, CoreDNS `v1.14.7-eksbuild.10`, kube-proxy `v1.36.0-eksbuild.25` |
 | Control-plane logs | API, audit, authenticator, controller manager, scheduler; seven-day retention |
 
-Terraform inputs and outputs are authoritative for allocated resource IDs and
+For a running deployment, Terraform inputs and outputs are authoritative for allocated resource IDs and
 the operator endpoint allowlist. A changed mobile-hotspot IP needs a reviewed
 runtime update; do not widen the endpoint to unrestricted access.
 
@@ -54,6 +57,10 @@ monitoring through Helm and Argo CD through its pinned manifests; Cassian owns
 individual worker Jobs.
 
 ## Operate and rebuild
+
+The latest shutdown removed bootstrap, foundation, and runtime. Recreate all
+three roots and publish fresh images before deployment; the saved release
+digests refer to deleted ECR images.
 
 Use [Terraform operations](terraform.md) to provision, export the environment,
 bootstrap the cluster, or tear down runtime separately from durable data.

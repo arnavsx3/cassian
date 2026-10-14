@@ -7,6 +7,9 @@ group.
 
 ## Preconditions
 
+The latest demo was [fully decommissioned](history/terraform-shutdown-2026-10-14.md);
+recreate it before following this runbook.
+
 Provision AWS through [Terraform](terraform.md), export the environment, and
 complete bootstrap plus a Jenkins/Argo CD release before running this procedure.
 The latest Terraform-created environment and completed recovery are recorded in

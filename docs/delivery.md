@@ -179,13 +179,20 @@ java -jar .cassian-local/agent.jar \
 If the local agent files are missing or Jenkins needs reconfiguration, use
 `deploy/jenkins/configure.py` with a private administrator token file as above.
 Restart local port forwards after Argo CD reports the application healthy.
-The [October 11 shutdown](history/aws-demo-2026-10-11.md) deleted foundation
-resources too; that dated event does not describe the current environment.
+The [October 11](history/aws-demo-2026-10-11.md) and
+[October 14](history/terraform-shutdown-2026-10-14.md) full shutdowns removed
+foundation resources too. Recreate all roots and publish fresh images after
+full cleanup.
 
 ## Local access
 
-Jenkins is at `http://localhost:8080/job/cassian/job/main/`. The current local
-port forwards expose Argo CD at `https://127.0.0.1:8081`, Grafana at
+The demo was [fully decommissioned on October 14](history/terraform-shutdown-2026-10-14.md).
+The local agent and port forwards are stopped. Recreate all Terraform roots,
+export the environment, bootstrap the cluster, and publish a fresh Jenkins
+release before using the Kubernetes access commands below.
+
+Jenkins is at `http://localhost:8080/job/cassian/job/main/`. When the cluster is
+running, local port forwards expose Argo CD at `https://127.0.0.1:8081`, Grafana at
 `http://127.0.0.1:3000`, Prometheus at `http://127.0.0.1:9090`, and the API at
 `http://127.0.0.1:8000`. After a reboot, read the context from the exported
 environment, then start each needed forward in its own terminal with that

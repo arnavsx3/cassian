@@ -32,6 +32,11 @@ The root AWS login is supported through creator administrator access. For an
 IAM role/user operator, set `admin_principal_arns` explicitly. Never put an STS
 session ARN or the account-root ARN into an EKS access entry.
 
+The October 14 demo has been [fully decommissioned](history/terraform-shutdown-2026-10-14.md),
+including foundation and the remote state bucket. Its empty bootstrap state is
+now local. Rebuild from backend bootstrap, then reinitialize the other backends
+and create fresh images before application deployment.
+
 ## Inputs and backend bootstrap
 
 Supply `account_id` and `region` in an ignored `local.auto.tfvars.json` in each
