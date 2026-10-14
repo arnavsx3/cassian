@@ -1,0 +1,48 @@
+mock_provider "aws" {}
+variables {
+  account_id          = "123456789012"
+  public_access_cidrs = ["192.0.2.1/32"]
+  foundation = {
+    schema_version    = 1
+    account_id        = "123456789012"
+    region            = "us-east-1"
+    dynamodb_table    = "cassian-jobs"
+    checkpoint_bucket = "cassian-checkpoints-123456789012-us-east-1"
+    checkpoint_prefix = "cassian/checkpoints"
+    api_repository    = "123456789012.dkr.ecr.us-east-1.amazonaws.com/cassian-api"
+    worker_repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/cassian-worker"
+  }
+}
+run "placement_contract" {
+  command = plan
+  assert {
+    condition     = aws_eks_node_group.workers["spot"].labels["cassian.io/capacity"] == "spot" && one(aws_eks_node_group.workers["spot"].taint).effect == "NO_SCHEDULE" && one(aws_eks_node_group.workers["spot"].taint).key == "cassian.io/spot"
+    error_message = "Spot nodes must match the worker launcher selectors and toleration."
+  }
+  assert {
+    condition     = aws_eks_node_group.workers["on-demand"].labels["cassian.io/capacity"] == "on-demand" && length(aws_eks_node_group.workers["on-demand"].taint) == 0 && aws_eks_node_group.workers["on-demand"].scaling_config[0].desired_size == 2
+    error_message = "Keep On-Demand fallback capacity available without the Spot taint."
+  }
+  assert {
+    condition     = aws_eks_cluster.cassian.vpc_config[0].endpoint_private_access && aws_eks_cluster.cassian.vpc_config[0].public_access_cidrs == toset(["192.0.2.1/32"])
+    error_message = "EKS must have private connectivity and restricted operator access."
+  }
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.workload["worker"].policy).Statement[1].Resource == "arn:aws:s3:::cassian-checkpoints-123456789012-us-east-1/cassian/checkpoints/*" && !contains(jsondecode(aws_iam_role_policy.workload["worker"].policy).Statement[1].Action, "s3:DeleteObject")
+    error_message = "Workers can publish checkpoints only inside the application prefix and cannot delete them."
+  }
+  assert {
+    condition     = length(jsondecode(aws_iam_role_policy.workload["api"].policy).Statement) == 1 && jsondecode(aws_iam_role_policy.workload["controller"].policy).Statement[1].Action == ["s3:GetObject"]
+    error_message = "Keep API table-only and controller checkpoint-read boundaries."
+  }
+}
+run "reject_wrong_foundation" {
+  command = plan
+  variables { account_id = "999999999999" }
+  expect_failures = [aws_eks_cluster.cassian]
+}
+run "reject_unrestricted_endpoint" {
+  command = plan
+  variables { public_access_cidrs = ["0.0.0.0/0"] }
+  expect_failures = [var.public_access_cidrs]
+}

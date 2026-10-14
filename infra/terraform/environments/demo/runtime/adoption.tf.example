@@ -1,0 +1,59 @@
+import {
+  to = aws_iam_role.cluster
+  id = "CassianEKSClusterRole"
+}
+
+import {
+  to = aws_iam_role.node
+  id = "CassianEKSNodeRole"
+}
+
+import {
+  to = aws_iam_role_policy_attachment.cluster
+  id = "CassianEKSClusterRole/arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+}
+
+import {
+  to = aws_iam_role_policy_attachment.node["AmazonEKSWorkerNodePolicy"]
+  id = "CassianEKSNodeRole/arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy"
+}
+
+import {
+  to = aws_iam_role_policy_attachment.node["AmazonEC2ContainerRegistryPullOnly"]
+  id = "CassianEKSNodeRole/arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly"
+}
+
+import {
+  to = aws_iam_role_policy_attachment.node["AmazonEKS_CNI_Policy"]
+  id = "CassianEKSNodeRole/arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy"
+}
+
+import {
+  to = aws_iam_role.workload["api"]
+  id = "CassianApiRole"
+}
+
+import {
+  to = aws_iam_role_policy.workload["api"]
+  id = "CassianApiRole:CassianApiDataPolicy"
+}
+
+import {
+  to = aws_iam_role.workload["controller"]
+  id = "CassianControllerRole"
+}
+
+import {
+  to = aws_iam_role_policy.workload["controller"]
+  id = "CassianControllerRole:CassianControllerDataPolicy"
+}
+
+import {
+  to = aws_iam_role.workload["worker"]
+  id = "CassianWorkerRole"
+}
+
+import {
+  to = aws_iam_role_policy.workload["worker"]
+  id = "CassianWorkerRole:CassianWorkerDataPolicy"
+}
