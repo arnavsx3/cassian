@@ -1,34 +1,30 @@
-# Environment settings for the restored cassian-demo EKS cluster.
-# Jenkins supplies image repositories and immutable digests in values-release.yaml.
+# Generated from Terraform deployment outputs; contains no credentials.
 api:
   replicaCount: 1
   serviceAccount:
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianApiRole
-
+      eks.amazonaws.com/role-arn: "arn:aws:iam::161012475209:role/CassianApiRole"
 controller:
   replicaCount: 1
   serviceAccount:
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianControllerRole
-
+      eks.amazonaws.com/role-arn: "arn:aws:iam::161012475209:role/CassianControllerRole"
 worker:
   serviceAccount:
     annotations:
-      eks.amazonaws.com/role-arn: arn:aws:iam::161012475209:role/CassianWorkerRole
-
+      eks.amazonaws.com/role-arn: "arn:aws:iam::161012475209:role/CassianWorkerRole"
 monitoring:
+  prometheusScrape:
+    enabled: false
   serviceMonitor:
     enabled: true
     labels:
       release: kube-prometheus-stack
-
 aws:
-  region: us-east-1
-  dynamodbJobTable: cassian-jobs
-  checkpointBucket: cassian-checkpoints-161012475209-us-east-1
-
-# Override production's example rates until actual worker rates are supplied.
+  region: "us-east-1"
+  dynamodbJobTable: "cassian-jobs"
+  checkpointBucket: "cassian-checkpoints-161012475209-us-east-1"
+  checkpointPrefix: "cassian/checkpoints"
 pricing:
   spotWorkerHourlyRate: ""
   onDemandWorkerHourlyRate: ""
