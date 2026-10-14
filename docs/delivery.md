@@ -2,7 +2,7 @@
 
 Jenkins handles CI and image publication. Argo CD handles CD using the existing
 Helm chart. EKS, ECR, DynamoDB, S3, and the application's workload identities
-remain existing prerequisites; this pipeline does not provision infrastructure.
+are provisioned separately through [Terraform](terraform.md); this pipeline does not provision infrastructure.
 
 ## Jenkins stages
 
@@ -12,11 +12,12 @@ The root `Jenkinsfile` defines a Multibranch Pipeline:
 2. Install locked dependencies with `uv sync --all-groups --frozen`.
 3. Run Ruff.
 4. Run pytest and publish its JUnit report. Tests use fake AWS credentials.
-5. Lint and render the base, production, and selected environment Helm values.
-6. On `main`, when `RELEASE_ENABLED` is true, build the API and worker images.
-7. Scan both local images with Trivy.
-8. Push the scanned images to ECR and resolve their registry digests.
-9. Publish the tested chart, environment values, and both image digests together
+5. Validate Terraform and run mocked infrastructure tests without AWS access.
+6. Lint and render the base, production, and selected environment Helm values.
+7. On `main`, when `RELEASE_ENABLED` is true, build the API and worker images.
+8. Scan both local images with Trivy.
+9. Push the scanned images to ECR and resolve their registry digests.
+10. Publish the tested chart, environment values, and both image digests together
    to `deploy/release/` on `main`.
 
 Stages run sequentially. A failed verification, scan, or push prevents release
@@ -38,6 +39,8 @@ For this local demo, the installed Jenkins service listens on port 8080. The
 existing Docker access and AWS login session. The Jenkins service account does
 not need a copy of AWS credentials. Install Trivy `0.75.0` in the operator's
 `~/.local/bin` and keep that version fixed for this demo.
+
+The agent also needs Terraform **1.16.6** for infrastructure verification.
 
 Configure the installed Jenkins after saving a Jenkins administrator API token
 in a private local file:
@@ -78,8 +81,8 @@ The pipeline parameters are:
 | `HELM_VALUES_FILE` | `charts/cassian/values-cassian-demo.yaml` | Non-secret environment values. |
 | `GITHUB_CREDENTIALS_ID` | `cassian-github` | Repository write credential. |
 
-The AWS account ID is read from the agent's current AWS identity. Restore the
-resources recorded in [AWS demo environment](aws-demo-environment.md) before
+The AWS account ID is read from the agent's current AWS identity. Provision the
+resources using [Terraform operations](terraform.md) before
 releasing to a deleted environment, or select values for another existing one.
 
 Successful `main` builds publish releases by default. PR builds run verification

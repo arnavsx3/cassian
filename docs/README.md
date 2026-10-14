@@ -7,6 +7,7 @@ and the contracts that changes must preserve.
 | --- | --- |
 | [Architecture](architecture.md) | Component responsibilities and data flows |
 | [Job lifecycle](job-lifecycle.md) | State transitions, generations, recovery, and fallback |
+| [Terraform operations](terraform.md) | AWS provisioning, adoption, state, and teardown |
 | [Delivery pipeline](delivery.md) | Jenkins verification, scanning/publishing images, and Argo CD deployment |
 | [Delivery validation](delivery-validation.md) | Live pipeline, application, and checkpoint-recovery results |
 | [AWS demo environment](aws-demo-environment.md) | Recorded EKS configuration and infrastructure restoration |

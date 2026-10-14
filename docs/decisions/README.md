@@ -8,3 +8,4 @@ rather than silently rewritten after implementation depends on them.
 | --- | --- | --- |
 | [0001](0001-state-and-checkpoint-boundaries.md) | Accepted | DynamoDB owns job state; S3 owns checkpoint payloads |
 | [0002](0002-operational-placement-policy.md) | Accepted | Use deterministic Spot-first fallback instead of risk prediction |
+| [0003](0003-terraform-ownership-and-state.md) | Accepted | Terraform owns AWS infrastructure with separate backend, foundation, and runtime states |

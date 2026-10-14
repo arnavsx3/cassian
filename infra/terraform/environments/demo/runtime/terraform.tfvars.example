@@ -1,2 +1,13 @@
 account_id = "123456789012"
 region = "us-east-1"
+public_access_cidrs = ["192.0.2.1/32"] # Replace with the operator's public CIDR.
+foundation = {
+  schema_version = 1
+  account_id = "123456789012"
+  region = "us-east-1"
+  dynamodb_table = "cassian-jobs"
+  checkpoint_bucket = "cassian-checkpoints-123456789012-us-east-1"
+  checkpoint_prefix = "cassian/checkpoints"
+  api_repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/cassian-api"
+  worker_repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/cassian-worker"
+}

@@ -29,7 +29,7 @@ variable "availability_zones" {
 variable "public_access_cidrs" {
   type = list(string)
   validation {
-    condition     = length(var.public_access_cidrs) > 0 && alltrue([for cidr in var.public_access_cidrs : can(cidrnetmask(cidr)) && cidr != "0.0.0.0/0"])
+    condition     = length(var.public_access_cidrs) > 0 && alltrue([for cidr in var.public_access_cidrs : can(cidrnetmask(cidr)) && try(tonumber(split("/", cidr)[1]), 0) > 0])
     error_message = "Provide explicit IPv4 operator CIDRs; unrestricted public EKS access is not allowed."
   }
 }

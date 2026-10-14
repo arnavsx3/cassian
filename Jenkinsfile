@@ -66,6 +66,13 @@ pipeline {
             }
         }
 
+        stage('Validate Terraform') {
+            when { expression { env.RELEASE_ONLY_CHANGE != 'true' } }
+            steps {
+                sh 'bash ci/validate-terraform.sh'
+            }
+        }
+
         stage('Validate Helm') {
             when { expression { env.RELEASE_ONLY_CHANGE != 'true' } }
             steps {
@@ -101,8 +108,8 @@ pipeline {
                         sh '''
                             set -eu
                             test -f "$HELM_VALUES_FILE"
-                            docker build --file docker/api.Dockerfile --tag "$API_REPOSITORY:$SOURCE_COMMIT" .
-                            docker build --file docker/worker.Dockerfile --tag "$WORKER_REPOSITORY:$SOURCE_COMMIT" .
+                            python3 ci/images.py prepare --region "$AWS_REGION" --repository "$ECR_API_REPOSITORY" --image "$API_REPOSITORY" --revision "$SOURCE_COMMIT" --dockerfile docker/api.Dockerfile
+                            python3 ci/images.py prepare --region "$AWS_REGION" --repository "$ECR_WORKER_REPOSITORY" --image "$WORKER_REPOSITORY" --revision "$SOURCE_COMMIT" --dockerfile docker/worker.Dockerfile
                         '''
                     }
                 }
@@ -121,12 +128,8 @@ pipeline {
                     steps {
                         sh '''
                             set -eu
-                            DOCKER_CONFIG=$(mktemp -d)
-                            export DOCKER_CONFIG
-                            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-                            aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
-                            docker push "$API_REPOSITORY:$SOURCE_COMMIT"
-                            docker push "$WORKER_REPOSITORY:$SOURCE_COMMIT"
+                            python3 ci/images.py publish --region "$AWS_REGION" --repository "$ECR_API_REPOSITORY" --image "$API_REPOSITORY" --revision "$SOURCE_COMMIT"
+                            python3 ci/images.py publish --region "$AWS_REGION" --repository "$ECR_WORKER_REPOSITORY" --image "$WORKER_REPOSITORY" --revision "$SOURCE_COMMIT"
                         '''
                         script {
                             env.API_DIGEST = sh(returnStdout: true, script: '''

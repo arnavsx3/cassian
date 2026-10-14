@@ -46,3 +46,34 @@ run "reject_unrestricted_endpoint" {
   variables { public_access_cidrs = ["0.0.0.0/0"] }
   expect_failures = [var.public_access_cidrs]
 }
+
+override_resource {
+  target          = aws_eks_cluster.cassian
+  override_during = plan
+  values = {
+    identity = [{ oidc = [{ issuer = "https://oidc.eks.us-east-1.amazonaws.com/id/TEST" }] }]
+  }
+}
+override_resource {
+  target          = aws_iam_openid_connect_provider.cluster
+  override_during = plan
+  values = {
+    arn = "arn:aws:iam::123456789012:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/TEST"
+    url = "https://oidc.eks.us-east-1.amazonaws.com/id/TEST"
+  }
+}
+run "irsa_identity_boundary" {
+  command = plan
+  assert {
+    condition = alltrue([for key, role in aws_iam_role.workload :
+      jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["oidc.eks.us-east-1.amazonaws.com/id/TEST:sub"] == "system:serviceaccount:cassian:cassian-${key}" &&
+      jsondecode(role.assume_role_policy).Statement[0].Condition.StringEquals["oidc.eks.us-east-1.amazonaws.com/id/TEST:aud"] == "sts.amazonaws.com"
+    ])
+    error_message = "Each workload trust must bind its exact namespace, service account, and STS audience."
+  }
+}
+run "reject_alternate_unrestricted_endpoint" {
+  command = plan
+  variables { public_access_cidrs = ["192.0.2.1/0"] }
+  expect_failures = [var.public_access_cidrs]
+}

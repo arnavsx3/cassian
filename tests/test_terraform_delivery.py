@@ -1,0 +1,105 @@
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, ROOT / path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+environment = load("terraform_environment", "deploy/aws/environment.py")
+images = load("release_images", "ci/images.py")
+
+
+@pytest.fixture
+def deployment():
+    account = "123456789012"
+    return {
+        "schema_version": 1, "account_id": account, "region": "us-east-1",
+        "cluster_name": "cassian-demo",
+        "cluster_context": f"arn:aws:eks:us-east-1:{account}:cluster/cassian-demo",
+        "namespace": "cassian", "dynamodb_table": "cassian-jobs",
+        "checkpoint_bucket": f"cassian-checkpoints-{account}-us-east-1",
+        "checkpoint_prefix": "cassian/checkpoints",
+        "api_repository": f"{account}.dkr.ecr.us-east-1.amazonaws.com/cassian-api",
+        "worker_repository": f"{account}.dkr.ecr.us-east-1.amazonaws.com/cassian-worker",
+        "api_role_arn": f"arn:aws:iam::{account}:role/Api",
+        "controller_role_arn": f"arn:aws:iam::{account}:role/Controller",
+        "worker_role_arn": f"arn:aws:iam::{account}:role/Worker",
+    }
+
+
+@pytest.mark.parametrize("field,value", [
+    ("account_id", "999999999999"), ("region", "us-west-2"),
+    ("cluster_context", "arn:aws:eks:us-east-1:123456789012:cluster/other"),
+    ("worker_role_arn", "arn:aws:iam::999999999999:role/Worker"),
+    ("worker_repository", "999999999999.dkr.ecr.us-east-1.amazonaws.com/cassian-worker"),
+    ("namespace", "other"), ("checkpoint_prefix", "terraform/state"),
+    ("schema_version", True), ("github_token", "must-not-export"),
+])
+def test_export_rejects_inconsistent_or_secret_fields(deployment, field, value):
+    deployment[field] = value
+    with pytest.raises(ValueError):
+        environment.validate_environment(deployment, "123456789012")
+
+
+def test_export_preserves_deployment_contract_and_renders_helm(deployment, tmp_path):
+    import subprocess
+
+    values = tmp_path / "values.yaml"
+    values.write_text(environment.helm_values(deployment))
+    result = subprocess.check_output([
+        "helm", "template", "cassian", str(ROOT / "charts/cassian"),
+        "--namespace", "cassian", "--values", str(values),
+        "--set", "api.image.repository=example/api", "--set", "controller.image.repository=example/api",
+        "--set", "kubernetes.workerImage=example/worker@sha256:" + "a" * 64,
+    ], text=True)
+    assert deployment["worker_role_arn"] in result
+    assert deployment["checkpoint_bucket"] in result
+    assert "kind: ServiceMonitor" in result
+    assert "prometheus.io/scrape" not in result
+    assert "REPLACE_WITH" not in result
+
+
+def test_existing_tag_reuses_exact_scanned_artifact(monkeypatch):
+    monkeypatch.setattr(images, "digest", lambda *args: "sha256:abc")
+    monkeypatch.setattr(images, "verify_source", lambda *args: {"RepoDigests": ["registry/api@sha256:abc"]})
+    monkeypatch.setattr(images.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not push an existing tag"))
+    images.publish("us-east-1", "cassian-api", "registry/api", "revision")
+
+
+def test_existing_tag_rejects_different_local_artifact(monkeypatch):
+    monkeypatch.setattr(images, "digest", lambda *args: "sha256:abc")
+    monkeypatch.setattr(images, "verify_source", lambda *args: {"RepoDigests": []})
+    monkeypatch.setattr(images.subprocess, "run", lambda *args, **kwargs: pytest.fail("must not overwrite"))
+    with pytest.raises(RuntimeError, match="differs from the scanned"):
+        images.publish("us-east-1", "cassian-api", "registry/api", "revision")
+
+
+def test_existing_tag_requires_matching_source_revision(monkeypatch):
+    monkeypatch.setattr(images.subprocess, "check_output", lambda *args: json.dumps([
+        {"Config": {"Labels": {"org.opencontainers.image.revision": "different"}}},
+    ]).encode())
+    with pytest.raises(RuntimeError, match="revision label"):
+        images.verify_source("registry/api:revision", "revision")
+
+
+@pytest.mark.parametrize("code,missing", [("ImageNotFoundException", True), ("AccessDeniedException", False), ("RepositoryNotFoundException", False)])
+def test_only_absent_image_allows_a_new_build(monkeypatch, code, missing):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(images.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(
+        returncode=1, stdout="", stderr=f"An error occurred ({code})",
+    ))
+    if missing:
+        assert images.digest("us-east-1", "cassian-api", "revision") is None
+    else:
+        with pytest.raises(RuntimeError, match=code):
+            images.digest("us-east-1", "cassian-api", "revision")

@@ -6,7 +6,11 @@ import secrets
 import subprocess
 from pathlib import Path
 
-CONTEXT = "arn:aws:eks:us-east-1:161012475209:cluster/cassian-demo"
+from aws.environment import load_environment
+
+CONTEXT = None
+ENVIRONMENT = None
+REPOSITORY_URL = "https://github.com/arnavsx3/cassian.git"
 ROOT = Path(__file__).resolve().parents[1]
 ARGOCD_VERSION = "v3.5.4"
 MONITORING_VERSION = "92.3.0"
@@ -61,7 +65,7 @@ def argocd():
             f"https://raw.githubusercontent.com/argoproj/argo-cd/{ARGOCD_VERSION}/manifests/install.yaml")
     token = subprocess.check_output(["gh", "auth", "token"], text=True).strip()
     secret("argocd", "cassian-repository", {
-        "type": "git", "url": "https://github.com/arnavsx3/cassian.git",
+        "type": "git", "url": REPOSITORY_URL,
         "username": "arnavsx3", "password": token,
     }, {"argocd.argoproj.io/secret-type": "repository"})
     for name in ("argocd-server", "argocd-repo-server", "argocd-redis"):
@@ -74,7 +78,16 @@ def argocd():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=("monitoring", "argocd", "application"))
+    parser.add_argument("--environment", type=Path, default=ROOT / ".cassian-local/environment.json")
+    parser.add_argument("--repository-url", default=REPOSITORY_URL)
     args = parser.parse_args()
+    account = subprocess.check_output(
+        ["aws", "sts", "get-caller-identity", "--query", "Account", "--output", "text"],
+        text=True,
+    ).strip()
+    ENVIRONMENT = load_environment(args.environment, account)
+    CONTEXT = ENVIRONMENT["cluster_context"]
+    REPOSITORY_URL = args.repository_url
     kubectl("get", "nodes")
     if args.phase == "application":
         kubectl("apply", "-f", str(ROOT / "deploy/argocd/application.yaml"))

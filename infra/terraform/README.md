@@ -26,6 +26,5 @@ for authenticated operations. Offline checks use Terraform directly, with
 `init -backend=false`, `validate`, and `test` in a clean temporary working copy.
 Commit the provider lock files; never commit state, plans or credentials.
 
-The detailed operating guide will be linked here when the delivery integration
-is completed. The proposed ownership and acceptance criteria are recorded in
+See [the operating guide](../../docs/terraform.md) for deployment and teardown. The proposed ownership and acceptance criteria are recorded in
 [the integration plan](../../docs/terraform-plan.md).
