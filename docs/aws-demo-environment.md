@@ -49,8 +49,9 @@ worker reads/writes job records and checkpoints. Pods contain no AWS keys.
 [The generated demo values](../charts/cassian/values-cassian-demo.yaml) supply
 resource names, roles, scheduling, and monitoring configuration. Jenkins
 publishes the tested chart and exact ECR digests under `deploy/release/`;
-Argo CD applies that snapshot. Helm owns application resources, monitoring,
-and Argo CD; Cassian owns individual worker Jobs.
+Argo CD applies that snapshot using Helm templates. The bootstrap helper installs
+monitoring through Helm and Argo CD through its pinned manifests; Cassian owns
+individual worker Jobs.
 
 ## Operate and rebuild
 
