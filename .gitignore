@@ -8,3 +8,13 @@ test-results.xml
 output/
 outputs/
 .cassian-local/
+
+# Terraform state, plans and local account inputs; provider locks are committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.auto.tfvars.json
+*.tfvars
+crash.log
+infra/terraform/bootstrap/backend.tf
