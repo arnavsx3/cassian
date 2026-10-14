@@ -54,6 +54,11 @@ and binds the existing `gh` login as the `cassian-github` Jenkins credential.
 It indexes `main` and origin PRs every two minutes. Agent runtime files and its
 secret are ignored under
 `.cassian-local/`. Re-run the command after a reboot to reconnect the agent.
+The mobile-hotspot demo agent uses `--build-network host`: large package
+transfers through Docker's bridge timed out while the same host-network
+transfer succeeded. This option sets `CASSIAN_DOCKER_BUILD_NETWORK` only on the
+local agent. Other agents retain Docker's default build network unless explicitly
+configured. Reconfiguration without the flag preserves the agent's setting.
 Refresh the operator's AWS login when it expires. The agent must be online for
 builds to run.
 

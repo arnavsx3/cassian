@@ -43,6 +43,16 @@ if (!agent) {
     instance.addNode(agent)
 }
 
+if (config.buildNetwork) {
+    def environment = agent.getNodeProperties().get(EnvironmentVariablesNodeProperty.class)
+    if (!environment) {
+        environment = new EnvironmentVariablesNodeProperty()
+        agent.getNodeProperties().add(environment)
+    }
+    environment.getEnvVars().put('CASSIAN_DOCKER_BUILD_NETWORK', config.buildNetwork)
+    agent.save()
+}
+
 def project = instance.getItem('cassian')
 if (project && !(project instanceof WorkflowMultiBranchProject)) {
     throw new IllegalStateException('Existing cassian job is not a Multibranch Pipeline')

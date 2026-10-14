@@ -128,3 +128,14 @@ def test_terraform_credentials_remain_refreshable_and_out_of_state(monkeypatch, 
         assert command[1:] == ["configure", "export-credentials", "--profile", "operator", "--format", "process"]
         assert "expired-secret" not in path.read_text()
     assert not path.exists()
+
+
+@pytest.mark.parametrize("network", ["default", "host"])
+def test_image_build_network_is_explicit_and_configurable(monkeypatch, network):
+    commands = []
+    monkeypatch.setenv("CASSIAN_DOCKER_BUILD_NETWORK", network)
+    monkeypatch.setattr(images, "digest", lambda *args: None)
+    monkeypatch.setattr(images.subprocess, "run", lambda command, **kwargs: commands.append(command))
+    images.prepare("us-east-1", "cassian-api", "registry/api", "revision", "docker/api.Dockerfile")
+    assert commands[0][:4] == ["docker", "build", "--network", network]
+    assert "org.opencontainers.image.revision=revision" in commands[0]

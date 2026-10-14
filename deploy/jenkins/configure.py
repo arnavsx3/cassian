@@ -15,6 +15,8 @@ def main():
     parser.add_argument("--url", default="http://localhost:8080")
     parser.add_argument("--user", default="arnavsx3")
     parser.add_argument("--token-file", type=Path, required=True)
+    parser.add_argument("--build-network", choices=("default", "host"),
+                        help="Optional local-agent Docker build network; otherwise preserve its setting.")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     runtime = root / ".cassian-local"
@@ -23,7 +25,7 @@ def main():
     github_token = subprocess.check_output(["gh", "auth", "token"], text=True).strip()
     config = {
         "githubUser": "arnavsx3", "githubToken": github_token,
-        "agentDir": str(runtime / "agent"),
+        "agentDir": str(runtime / "agent"), "buildNetwork": args.build_network,
         "toolPath": f"{Path.home()}/.local/bin:/usr/local/bin:/usr/sbin:/usr/bin:/bin",
     }
     encoded = base64.b64encode(json.dumps(config).encode()).decode()

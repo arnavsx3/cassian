@@ -43,7 +43,10 @@ def verify_source(image, revision):
     return details
 
 
-def prepare(region, repository, image, revision, dockerfile):
+def prepare(region, repository, image, revision, dockerfile, network=None):
+    network = network or os.environ.get("CASSIAN_DOCKER_BUILD_NETWORK", "default")
+    if network not in {"default", "host"}:
+        raise ValueError("Build network must be default or host.")
     existing = digest(region, repository, revision)
     if existing:
         with registry_login(region, image.split("/")[0]) as environment:
@@ -51,7 +54,7 @@ def prepare(region, repository, image, revision, dockerfile):
             verify_source(f"{image}@{existing}", revision)
             subprocess.run(["docker", "tag", f"{image}@{existing}", f"{image}:{revision}"], check=True)
     else:
-        subprocess.run(["docker", "build", "--file", dockerfile, "--label",
+        subprocess.run(["docker", "build", "--network", network, "--file", dockerfile, "--label",
                         f"org.opencontainers.image.revision={revision}",
                         "--tag", f"{image}:{revision}", "."], check=True)
 
@@ -76,11 +79,12 @@ def main():
     parser.add_argument("--image", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--dockerfile")
+    parser.add_argument("--network", choices=("default", "host"))
     args = parser.parse_args()
     if args.action == "prepare":
         if not args.dockerfile:
             parser.error("prepare requires --dockerfile")
-        prepare(args.region, args.repository, args.image, args.revision, args.dockerfile)
+        prepare(args.region, args.repository, args.image, args.revision, args.dockerfile, args.network)
     else:
         publish(args.region, args.repository, args.image, args.revision)
 
