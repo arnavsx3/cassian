@@ -14,7 +14,7 @@ and the contracts that changes must preserve.
 | [Monitoring](monitoring.md) | Prometheus discovery and Grafana dashboards |
 | [EKS recovery demonstration](demo.md) | Controlled interruption procedure and evidence checklist |
 | [Architecture decisions](decisions/README.md) | Durable records of important design choices |
-| [Revamp plan](cassian-revamp.md) | Four-phase plan to prove recovery and cost savings on AWS, with the evidence each phase needs |
+| [Revamp plan](cassian-revamp.md) | Two-phase plan to prove recovery and cost savings on AWS |
 
 The validated demo was fully decommissioned on October 14. Follow the operating
 guides to recreate it; saved release digests refer to deleted ECR images.
