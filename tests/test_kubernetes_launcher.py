@@ -2,6 +2,8 @@ from dataclasses import dataclass
 
 import pytest
 
+from cassian.controller.worker_dispatcher import WorkerDispatcher
+from cassian.core.config import Settings
 from cassian.infra.kubernetes_launcher import KubernetesJobLauncher
 
 
@@ -106,3 +108,55 @@ def test_launcher_rejects_existing_job_with_different_cassian_identity() -> None
 
     with pytest.raises(ValueError, match="different Cassian identity"):
         KubernetesJobLauncher(client).launch(manifest=manifest())
+
+
+class NotFoundError(Exception):
+    status = 404
+
+
+class ServerError(Exception):
+    status = 500
+
+
+class DeletingClient:
+    def __init__(self, error: Exception | None = None) -> None:
+        self.error = error
+        self.delete_calls: list[tuple[str, str, str]] = []
+
+    def delete_namespaced_job(self, *, name, namespace, propagation_policy):
+        self.delete_calls.append((name, namespace, propagation_policy))
+        if self.error is not None:
+            raise self.error
+
+
+def test_launcher_deletes_a_job_with_its_pods() -> None:
+    client = DeletingClient()
+
+    KubernetesJobLauncher(client).delete(  # type: ignore[arg-type]
+        name="cassian-worker-job-1", namespace="cassian"
+    )
+
+    assert client.delete_calls == [("cassian-worker-job-1", "cassian", "Background")]
+
+
+def test_launcher_accepts_a_job_that_is_already_gone() -> None:
+    KubernetesJobLauncher(DeletingClient(NotFoundError())).delete(  # type: ignore[arg-type]
+        name="cassian-worker-job-1", namespace="cassian"
+    )
+
+
+def test_launcher_reports_other_delete_errors() -> None:
+    with pytest.raises(ServerError):
+        KubernetesJobLauncher(DeletingClient(ServerError())).delete(  # type: ignore[arg-type]
+            name="cassian-worker-job-1", namespace="cassian"
+        )
+
+
+def test_dispatcher_stops_the_named_job_of_a_generation() -> None:
+    client = DeletingClient()
+    WorkerDispatcher(
+        settings=Settings(worker_execution_mode="kubernetes"),
+        kubernetes_job_launcher=KubernetesJobLauncher(client),  # type: ignore[arg-type]
+    ).stop(job_id="JOB-ABC", worker_generation=2)
+
+    assert client.delete_calls == [("cassian-worker-job-abc-2", "cassian", "Background")]

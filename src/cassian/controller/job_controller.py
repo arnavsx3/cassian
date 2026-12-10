@@ -76,7 +76,12 @@ class JobController:
         return self.state.list_jobs()
 
     def abandon_job(self, job_id: str, *, reason: str) -> JobView:
-        return self.state.abandon_job(job_id, reason=reason)
+        abandoned = self.state.abandon_job(job_id, reason=reason)
+        # Abandonment advances the generation, so the previous one is the
+        # attempt that may still be running.
+        if not self.enqueue_jobs:
+            self._stop_superseded_job(job_id, abandoned.worker_generation - 1)
+        return abandoned
 
     def recover_attempt(
         self,
@@ -85,6 +90,7 @@ class JobController:
         expected_generation: int,
         reason: str,
         disrupted: bool,
+        stop_previous_job: bool = False,
         now: datetime | None = None,
     ) -> JobView:
         """Finish one fenced attempt and launch its deterministic replacement.
@@ -93,6 +99,10 @@ class JobController:
         The attempt is then recorded as interrupted, and a Spot attempt counts
         towards the job's Spot interruption limit. If the worker already
         recorded the interruption after SIGTERM, it is not counted again.
+
+        ``stop_previous_job`` deletes the replaced attempt's Kubernetes Job
+        once its generation is fenced. Use it when that Job is still active,
+        for example a hung worker or a Pod that never got a node.
         """
         if self.enqueue_jobs or self.worker_dispatcher is None:
             raise RuntimeError("Direct worker dispatch is not configured")
@@ -111,7 +121,30 @@ class JobController:
             reason=reason,
             now=current_time,
         )
-        return self._launch_worker(job_id)
+        try:
+            return self._launch_worker(job_id)
+        finally:
+            if stop_previous_job:
+                current = self.state.get_job(job_id)
+                # Only stop the old attempt once a newer generation fences it.
+                if current is not None and current.worker_generation > expected_generation:
+                    self._stop_superseded_job(job_id, expected_generation)
+
+    def _stop_superseded_job(self, job_id: str, worker_generation: int) -> None:
+        if self.worker_dispatcher is None or worker_generation < 1:
+            return
+        try:
+            self.worker_dispatcher.stop(
+                job_id=job_id, worker_generation=worker_generation
+            )
+        except Exception:
+            # The fenced worker stops at its next state update anyway.
+            logger.warning(
+                "Could not delete Kubernetes Job for %s generation %s",
+                job_id,
+                worker_generation,
+                exc_info=True,
+            )
 
     def _launch_worker(self, job_id: str) -> JobView:
         if self.worker_dispatcher is None:

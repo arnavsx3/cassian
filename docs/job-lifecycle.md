@@ -40,9 +40,10 @@ while processing.
 
 `COMPLETED`, `FAILED`, and `ABANDONED` jobs are excluded from automatic recovery.
 `POST /jobs/{job_id}/abandon` marks work `ABANDONED`, closes the current attempt
-as `cancelled`, and advances its generation. It does not delete the Kubernetes
-Job; the stale worker stops when its next state update is fenced. Completed
-jobs cannot be abandoned.
+as `cancelled`, and advances its generation. In Kubernetes mode it then deletes
+the attempt's Kubernetes Job and its Pod. If the deletion fails, the stale
+worker still stops when its next state update is fenced. Completed jobs cannot
+be abandoned.
 
 An attempt's status is separate from the job status: `pending`, `running`,
 `interrupted`, `succeeded`, `failed`, or `cancelled`. An interrupted or failed
@@ -98,7 +99,9 @@ recorded after SIGTERM is not counted again.
 
 Recovery records the prior attempt's outcome, chooses the next placement,
 increments the generation within the launch limit, and creates the deterministic
-replacement Job. A name conflict is accepted only if the existing Job's Cassian
+replacement Job. When the replaced Job is still pending or running, for example
+a hung worker, the reconciler deletes it once the new generation fences it.
+Failed Jobs are kept so their Pods and logs can be inspected. A name conflict is accepted only if the existing Job's Cassian
 identity labels match. In Kubernetes mode neither the API nor the controller
 rewrites job records at startup. Workers keep running while the controller
 restarts, so the reconciler loop recovers each attempt from its Kubernetes Job.

@@ -26,6 +26,11 @@ _TERMINAL_STATUSES = {
 }
 
 
+# A replaced attempt in one of these states still holds, or is waiting for, a
+# node, so its Kubernetes Job is deleted once the replacement fences it.
+_ACTIVE_STATES = {KubernetesJobState.PENDING, KubernetesJobState.RUNNING}
+
+
 class KubernetesReconciler:
     def __init__(
         self,
@@ -74,6 +79,7 @@ class KubernetesReconciler:
                         expected_generation=job.worker_generation,
                         reason=reason,
                         disrupted=disrupted,
+                        stop_previous_job=observation.state in _ACTIVE_STATES,
                         now=current_time,
                     )
                 )

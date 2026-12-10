@@ -14,6 +14,10 @@ class KubernetesBatchClient(Protocol):
 
     def read_namespaced_job(self, *, name: str, namespace: str) -> Any: ...
 
+    def delete_namespaced_job(
+        self, *, name: str, namespace: str, propagation_policy: str
+    ) -> Any: ...
+
 
 @dataclass(frozen=True, slots=True)
 class KubernetesJobLaunchResult:
@@ -57,6 +61,18 @@ class KubernetesJobLauncher:
             job_name=_required_string(created_metadata, "name"),
             job_uid=_required_string(created_metadata, "uid"),
         )
+
+    def delete(self, *, name: str, namespace: str) -> None:
+        """Delete a worker Job and its Pods; a Job already gone is fine."""
+        try:
+            self.client.delete_namespaced_job(
+                name=name,
+                namespace=namespace,
+                propagation_policy="Background",
+            )
+        except Exception as exc:
+            if getattr(exc, "status", None) != 404:
+                raise
 
     @staticmethod
     def _validate_existing_job(

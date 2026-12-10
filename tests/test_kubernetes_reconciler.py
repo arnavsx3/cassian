@@ -130,6 +130,7 @@ def test_failed_job_recovery_carries_the_pod_disruption_flag(disrupted) -> None:
 class StubDispatcher:
     def __init__(self) -> None:
         self.launches: list[tuple[int, ExecutionPlacement]] = []
+        self.stopped: list[int] = []
 
     def select_placement(self, *, job: JobView) -> ExecutionPlacement:
         return job.next_execution_placement()
@@ -139,6 +140,9 @@ class StubDispatcher:
         return WorkerLaunchResult(
             external_id=f"job-{worker_generation}/uid", placement=placement
         )
+
+    def stop(self, *, job_id: str, worker_generation: int) -> None:
+        self.stopped.append(worker_generation)
 
 
 class StubInspector:
@@ -343,3 +347,71 @@ def test_job_completed_during_reconciliation_is_not_relaunched(tmp_path) -> None
 
     assert state.get_job(job.job_id).status == JobStatus.COMPLETED
     assert len(dispatcher.launches) == 1
+
+
+def test_stale_running_attempt_is_deleted_after_its_replacement(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+    stale = datetime.now(UTC) - timedelta(minutes=10)
+    current = state.get_job(job.job_id)
+    current.worker_heartbeat_at = stale
+    state.job_repository.save(current)
+
+    reconcile_once(controller, observed(KubernetesJobState.RUNNING))
+
+    assert dispatcher.launches[-1][0] == 2
+    assert dispatcher.stopped == [1]
+
+
+def test_failed_attempt_job_is_kept_for_inspection(tmp_path) -> None:
+    _, controller, dispatcher, _ = launched_spot_job(tmp_path)
+
+    reconcile_once(controller, WORKLOAD_FAILURE)
+
+    assert dispatcher.launches[-1][0] == 2
+    assert dispatcher.stopped == []
+
+
+def test_active_attempt_is_deleted_when_the_launch_budget_is_spent(
+    tmp_path,
+) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+    reconcile_once(controller, WORKLOAD_FAILURE)
+    reconcile_once(controller, WORKLOAD_FAILURE)
+    current = state.get_job(job.job_id)
+    current.worker_launch_requested_at = datetime.now(UTC) - timedelta(hours=1)
+    state.job_repository.save(current)
+
+    KubernetesReconciler(
+        controller=controller,
+        inspector=StubInspector(observed(KubernetesJobState.PENDING)),  # type: ignore[arg-type]
+        stale_after=timedelta(seconds=90),
+        pending_after=timedelta(minutes=10),
+    ).reconcile()
+
+    assert state.get_job(job.job_id).status == JobStatus.FAILED
+    assert dispatcher.stopped == [3]
+
+
+def test_abandoning_a_kubernetes_job_deletes_its_active_attempt(tmp_path) -> None:
+    _, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    abandoned = controller.abandon_job(job.job_id, reason="Operator stopped it")
+
+    assert abandoned.status == JobStatus.ABANDONED
+    assert dispatcher.stopped == [1]
+
+
+def test_failure_to_delete_an_old_job_does_not_block_recovery(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    def refuse(**_):
+        raise RuntimeError("Kubernetes API unavailable")
+
+    dispatcher.stop = refuse  # type: ignore[method-assign]
+    current = state.get_job(job.job_id)
+    current.worker_heartbeat_at = datetime.now(UTC) - timedelta(minutes=10)
+    state.job_repository.save(current)
+
+    reconcile_once(controller, observed(KubernetesJobState.RUNNING))
+
+    assert state.get_job(job.job_id).worker_generation == 2
