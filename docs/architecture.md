@@ -17,7 +17,9 @@ of the domain model.
 The API validates job submissions, creates the initial DynamoDB record, returns
 job status, and exposes Prometheus metrics. A reconciler in the separate
 controller deployment observes incomplete attempts and creates replacement
-Kubernetes Jobs.
+Kubernetes Jobs. Exactly one controller runs at a time; the chart rejects more
+than one replica and rolls the controller out with `Recreate` (see
+[ADR 0004](decisions/0004-single-active-controller.md)).
 
 The API never performs batch work in-process in production.
 Its container includes the Kubernetes client; the separate worker image does

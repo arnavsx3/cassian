@@ -6,6 +6,10 @@ metadata:
     {{- include "cassian.controllerLabels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.controller.replicaCount }}
+  # The controller has no leader election. Recreate stops the old Pod before
+  # the new one starts, so two reconcilers never run during a rollout.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "cassian.name" . }}

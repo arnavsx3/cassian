@@ -12,7 +12,8 @@ api:
       eks.amazonaws.com/role-arn: REPLACE_WITH_API_IRSA_ROLE_ARN
 
 controller:
-  replicaCount: 2
+  # One controller at a time; see docs/decisions/0004-single-active-controller.md.
+  replicaCount: 1
   image:
     repository: REPLACE_WITH_ECR_REPOSITORY/cassian-api
     tag: REPLACE_WITH_IMMUTABLE_TAG

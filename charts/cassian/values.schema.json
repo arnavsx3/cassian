@@ -22,6 +22,7 @@
       "type": "object",
       "required": ["image", "serviceAccount"],
       "properties": {
+        "replicaCount": {"type": "integer", "minimum": 0, "maximum": 1},
         "image": {
           "type": "object",
           "required": ["repository", "tag"],
