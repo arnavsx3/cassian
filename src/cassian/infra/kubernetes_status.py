@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Any, Protocol
 
@@ -23,6 +24,8 @@ class KubernetesJobObservation:
     # True when the attempt's Pod was stopped from outside (eviction, node
     # loss, preemption, deletion) rather than failing on its own.
     disrupted: bool = False
+    # When the worker container started running, if Pods were inspected.
+    running_since: datetime | None = None
 
 
 class KubernetesJobReader(Protocol):
@@ -91,9 +94,32 @@ class KubernetesJobInspector:
             return self._failed(_value(status, "reason"), pod_selector)
 
         if _value(status, "active"):
-            return KubernetesJobObservation(KubernetesJobState.RUNNING)
+            return self._active(pod_selector)
 
         return KubernetesJobObservation(KubernetesJobState.PENDING)
+
+    def _active(self, pod_selector: str | None) -> KubernetesJobObservation:
+        # A Job's active count includes Pods that are still waiting for a
+        # node or pulling an image. Only a running Pod can heartbeat.
+        pods = self._pods(pod_selector)
+        if pods is None:
+            return KubernetesJobObservation(KubernetesJobState.RUNNING)
+
+        running = [
+            pod for pod in pods if _value(_value(pod, "status"), "phase") == "Running"
+        ]
+        if not running:
+            return KubernetesJobObservation(KubernetesJobState.PENDING)
+
+        start_times = [
+            started_at
+            for pod in running
+            if (started_at := _container_started_at(pod)) is not None
+        ]
+        return KubernetesJobObservation(
+            KubernetesJobState.RUNNING,
+            running_since=min(start_times) if start_times else None,
+        )
 
     def _failed(
         self,
@@ -149,6 +175,21 @@ def _disruption_reason(pods: Sequence[Any]) -> str | None:
                 return "Worker exited after SIGTERM"
 
     return None
+
+
+def _container_started_at(pod: Any) -> datetime | None:
+    container_statuses = _value(
+        _value(pod, "status"), "container_statuses", "containerStatuses"
+    )
+    start_times: list[datetime] = []
+    for container_status in _sequence(container_statuses):
+        running = _value(_value(container_status, "state"), "running")
+        started_at = _value(running, "started_at", "startedAt")
+        if isinstance(started_at, str):
+            started_at = datetime.fromisoformat(started_at)
+        if isinstance(started_at, datetime):
+            start_times.append(started_at)
+    return min(start_times) if start_times else None
 
 
 def build_in_cluster_pod_client() -> KubernetesPodReader:

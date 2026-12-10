@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 
 import pytest
 
@@ -33,8 +34,14 @@ class Terminated:
 
 
 @dataclass
+class Running:
+    started_at: datetime
+
+
+@dataclass
 class ContainerState:
     terminated: Terminated | None = None
+    running: Running | None = None
 
 
 @dataclass
@@ -225,3 +232,53 @@ def test_inspector_reads_camel_case_pod_mappings() -> None:
     ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
 
     assert observation.disrupted is True
+
+
+def test_active_job_with_an_unscheduled_pod_is_pending() -> None:
+    observation = KubernetesJobInspector(
+        StubClient(Job(status=Status(active=1))),
+        namespace="cassian",
+        pod_client=StubPodClient([Pod(PodStatus(phase="Pending"))]),
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.state == KubernetesJobState.PENDING
+
+
+def test_active_job_with_a_running_pod_reports_its_start_time() -> None:
+    started_at = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
+    pod = Pod(
+        PodStatus(
+            phase="Running",
+            container_statuses=[
+                ContainerStatus(state=ContainerState(running=Running(started_at)))
+            ],
+        )
+    )
+
+    observation = KubernetesJobInspector(
+        StubClient(Job(status=Status(active=1))),
+        namespace="cassian",
+        pod_client=StubPodClient([pod]),
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.state == KubernetesJobState.RUNNING
+    assert observation.running_since == started_at
+
+
+def test_running_pod_start_time_is_parsed_from_mappings() -> None:
+    pod = {
+        "status": {
+            "phase": "Running",
+            "containerStatuses": [
+                {"state": {"running": {"startedAt": "2026-01-01T12:00:00Z"}}}
+            ],
+        }
+    }
+
+    observation = KubernetesJobInspector(
+        StubClient(Job(status=Status(active=1))),
+        namespace="cassian",
+        pod_client=StubPodClient([pod]),  # type: ignore[list-item]
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.running_since == datetime(2026, 1, 1, 12, 0, tzinfo=UTC)

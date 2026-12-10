@@ -33,10 +33,12 @@ class KubernetesReconciler:
         controller: JobController,
         inspector: KubernetesJobInspector,
         stale_after: timedelta,
+        pending_after: timedelta | None = None,
     ) -> None:
         self.controller = controller
         self.inspector = inspector
         self.stale_after = stale_after
+        self.pending_after = pending_after
 
     def reconcile(self, *, now: datetime | None = None) -> list[JobView]:
         current_time = now or datetime.now(UTC)
@@ -117,9 +119,26 @@ class KubernetesReconciler:
 
         # A Pending Job has not started its worker, so it cannot heartbeat yet.
         # Treating its launch request as a heartbeat causes capacity shortages to
-        # churn through recovery attempts before the scheduler can place it.
+        # churn through recovery attempts before the scheduler can place it. A
+        # separate, longer timeout stops it waiting forever.
+        if state == KubernetesJobState.PENDING:
+            requested_at = job.worker_launch_requested_at
+            if (
+                self.pending_after is not None
+                and requested_at is not None
+                and requested_at <= now - self.pending_after
+            ):
+                seconds = int(self.pending_after.total_seconds())
+                return (f"Worker Pod did not start running within {seconds}s", False)
+
+        # Until the worker's first heartbeat, the container start time is the
+        # latest sign of life; the launch request may be much older.
         if state == KubernetesJobState.RUNNING:
-            last_signal = job.worker_heartbeat_at or job.worker_launch_requested_at
+            last_signal = (
+                job.worker_heartbeat_at
+                or observation.running_since
+                or job.worker_launch_requested_at
+            )
             if last_signal is not None and last_signal <= now - self.stale_after:
                 return ("Worker heartbeat exceeded the configured timeout", False)
 

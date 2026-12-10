@@ -31,7 +31,9 @@ def test_pending_worker_is_not_recovered_before_it_can_heartbeat() -> None:
     job = JobView.new(total_records=100_000, chunk_size=50_000)
     job.worker_generation = 1
     job.worker_launch_requested_at = now - timedelta(minutes=10)
-    reconciler = SimpleNamespace(stale_after=timedelta(seconds=90))
+    reconciler = SimpleNamespace(
+        stale_after=timedelta(seconds=90), pending_after=timedelta(minutes=15)
+    )
 
     recovery = KubernetesReconciler._recovery_request(
         reconciler,  # type: ignore[arg-type]
@@ -48,7 +50,7 @@ def test_running_worker_with_stale_heartbeat_is_recovered() -> None:
     job = JobView.new(total_records=100_000, chunk_size=50_000)
     job.worker_generation = 1
     job.worker_heartbeat_at = now - timedelta(minutes=10)
-    reconciler = SimpleNamespace(stale_after=timedelta(seconds=90))
+    reconciler = SimpleNamespace(stale_after=timedelta(seconds=90), pending_after=None)
 
     recovery = KubernetesReconciler._recovery_request(
         reconciler,  # type: ignore[arg-type]
@@ -58,6 +60,46 @@ def test_running_worker_with_stale_heartbeat_is_recovered() -> None:
     )
 
     assert recovery == ("Worker heartbeat exceeded the configured timeout", False)
+
+
+def test_pending_worker_is_recovered_after_the_pending_timeout() -> None:
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    job = JobView.new(total_records=100_000, chunk_size=50_000)
+    job.worker_generation = 1
+    job.worker_launch_requested_at = now - timedelta(minutes=11)
+    reconciler = SimpleNamespace(
+        stale_after=timedelta(seconds=90), pending_after=timedelta(minutes=10)
+    )
+
+    recovery = KubernetesReconciler._recovery_request(
+        reconciler,  # type: ignore[arg-type]
+        job=job,
+        observation=observed(KubernetesJobState.PENDING),
+        now=now,
+    )
+
+    assert recovery == ("Worker Pod did not start running within 600s", False)
+
+
+def test_newly_running_worker_is_not_stale_after_a_long_pending_wait() -> None:
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    job = JobView.new(total_records=100_000, chunk_size=50_000)
+    job.worker_generation = 1
+    job.worker_launch_requested_at = now - timedelta(minutes=8)
+    reconciler = SimpleNamespace(
+        stale_after=timedelta(seconds=90), pending_after=timedelta(minutes=10)
+    )
+
+    recovery = KubernetesReconciler._recovery_request(
+        reconciler,  # type: ignore[arg-type]
+        job=job,
+        observation=observed(
+            KubernetesJobState.RUNNING, running_since=now - timedelta(seconds=5)
+        ),
+        now=now,
+    )
+
+    assert recovery is None
 
 
 @pytest.mark.parametrize("disrupted", [True, False])

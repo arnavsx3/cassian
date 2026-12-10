@@ -33,6 +33,9 @@ async def run_controller() -> None:
             pod_client=build_in_cluster_pod_client(),
         ),
         stale_after=stale_after,
+        pending_after=timedelta(
+            seconds=runtime.settings.worker_pending_timeout_seconds
+        ),
     )
 
     while True:

@@ -83,7 +83,12 @@ interruption, and exiting non-zero so Kubernetes does not report success.
 The controller's `KubernetesReconciler` reads persisted jobs and Kubernetes Job
 status. It recovers missing/failed Jobs, Jobs that succeeded while the record is
 not `COMPLETED`, and running workers with stale heartbeats.
-Pending Jobs are allowed to wait for capacity without being treated as stale.
+A Job counts as running only when its worker Pod is in the `Running` phase;
+a Pod still waiting for a node or pulling its image is pending. Pending Jobs
+can wait for capacity without being treated as stale, up to
+`WORKER_PENDING_TIMEOUT_SECONDS` (default 600) after launch. After that the
+attempt is replaced as a failure. Until a new worker's first heartbeat, the
+heartbeat timeout counts from its container start time.
 Failure classification reads the failed attempt's Pods. An outside disruption
 (a `DisruptionTarget` condition, an eviction or node-shutdown Pod reason, the
 worker's SIGTERM exit code 143, or a deleted Pod) records the attempt as

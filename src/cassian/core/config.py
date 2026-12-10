@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     worker_poll_interval_seconds: float = 1.0
     worker_execution_mode: Literal["local", "kubernetes"] = "local"
     worker_heartbeat_timeout_seconds: int = Field(default=90, gt=0)
+    # How long a launched worker Pod may wait for a node or an image before
+    # the attempt is replaced. Pending Pods cannot heartbeat, so this is
+    # separate from, and longer than, the heartbeat timeout.
+    worker_pending_timeout_seconds: int = Field(default=600, gt=0)
     controller_reconcile_interval_seconds: int = Field(default=30, gt=0)
     max_worker_launch_attempts: int = Field(default=3, gt=0)
     # Set these from the actual node-group rates used by this environment. They
