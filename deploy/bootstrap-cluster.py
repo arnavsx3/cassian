@@ -55,8 +55,29 @@ def monitoring():
         "--kube-context", CONTEXT,
         "--namespace", "monitoring", "--values",
         str(ROOT / "deploy/monitoring/kube-prometheus-stack-demo.yaml"),
+        "--values", "-",
         "--wait", "--timeout", "10m",
-    ], check=True)
+    ], input=json.dumps(alertmanager_values()), text=True, check=True)
+
+
+def alertmanager_values():
+    """Route every alert to the environment's SNS topic through IRSA."""
+    return {"alertmanager": {
+        "serviceAccount": {"annotations": {
+            "eks.amazonaws.com/role-arn": ENVIRONMENT["alertmanager_role_arn"],
+        }},
+        "config": {
+            "route": {"receiver": "sns", "group_by": ["alertname"],
+                      "repeat_interval": "4h"},
+            "receivers": [{"name": "sns", "sns_configs": [{
+                "topic_arn": ENVIRONMENT["alert_topic_arn"],
+                "sigv4": {"region": ENVIRONMENT["region"]},
+                "subject": "[Cassian] {{ .CommonLabels.alertname }}",
+                "message": ("{{ range .Alerts }}{{ .Status }}: "
+                            "{{ .Annotations.summary }}\n{{ end }}"),
+            }]}],
+        },
+    }}
 
 
 def argocd():

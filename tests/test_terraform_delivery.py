@@ -33,6 +33,8 @@ def deployment():
         "api_role_arn": f"arn:aws:iam::{account}:role/Api",
         "controller_role_arn": f"arn:aws:iam::{account}:role/Controller",
         "worker_role_arn": f"arn:aws:iam::{account}:role/Worker",
+        "alert_topic_arn": f"arn:aws:sns:us-east-1:{account}:cassian-alerts",
+        "alertmanager_role_arn": f"arn:aws:iam::{account}:role/Alertmanager",
     }
 
 
@@ -43,6 +45,7 @@ def deployment():
     ("worker_repository", "999999999999.dkr.ecr.us-east-1.amazonaws.com/cassian-worker"),
     ("namespace", "other"), ("checkpoint_prefix", "terraform/state"),
     ("schema_version", True), ("github_token", "must-not-export"),
+    ("alert_topic_arn", "arn:aws:sns:us-east-1:999999999999:cassian-alerts"),
 ])
 def test_export_rejects_inconsistent_or_secret_fields(deployment, field, value):
     deployment[field] = value

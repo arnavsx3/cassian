@@ -109,7 +109,8 @@ Kubernetes Job and Pods of each active attempt.
 | The Job failed for any other reason | Replace the attempt as failed |
 | The Job succeeded but the record is not `COMPLETED` | Replace the attempt as failed |
 | The Pod is running but has not heartbeated for 90 s | Replace the attempt and delete the old Job |
-| The Pod has not started running 600 s after launch | Replace the attempt and delete the old Job |
+| The Pod has not started running 600 s after launch | Replace the attempt and delete the old Job; a Spot job moves to On-Demand |
+| The job has no attempt 90 s after it was created | Launch its first worker |
 
 A Pod counts as **disrupted** when it has a `DisruptionTarget` condition, a Pod
 reason such as `Evicted` or `NodeShutdown`, the worker's exit code 143, or when
@@ -142,7 +143,9 @@ scrapes within `METRICS_CACHE_SECONDS` (default 15) reuse the last scan.
 | `cassian_completed_job_duration_seconds{quantile}` | p50 and p95 completed-job duration |
 
 Grafana loads three dashboards from the chart: Reliability, Recovery and
-Capacity.
+Capacity. Four Prometheus alerts (no progress, controller down, job failed,
+stale checkpoints) go through Alertmanager to an SNS topic that emails the
+operator; each has a page in [the runbooks](runbooks.md).
 
 ## Security
 

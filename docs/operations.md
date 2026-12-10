@@ -55,6 +55,9 @@ python3 deploy/aws/terraform.py bootstrap init -migrate-state \
   -backend-config=encrypt=true -backend-config=use_lockfile=true
 ```
 
+To receive alert emails, set `alert_email` in the runtime input and accept the
+confirmation email AWS sends after the runtime apply.
+
 Initialise `foundation` and `runtime` with the same options and the keys
 `demo/foundation.tfstate` and `demo/runtime.tfstate`.
 

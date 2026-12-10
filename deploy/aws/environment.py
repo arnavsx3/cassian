@@ -9,6 +9,7 @@ FIELDS = {
     "schema_version", "account_id", "region", "dynamodb_table", "checkpoint_bucket",
     "checkpoint_prefix", "api_repository", "worker_repository", "cluster_name",
     "cluster_context", "namespace", "api_role_arn", "controller_role_arn", "worker_role_arn",
+    "alert_topic_arn", "alertmanager_role_arn",
 }
 
 
@@ -45,6 +46,10 @@ def validate_environment(data, account_id=None):
             raise ValueError("Workload roles must belong to the environment account.")
     if len({data[f"{component}_role_arn"] for component in ("api", "controller", "worker")}) != 3:
         raise ValueError("Each workload must have a separate IAM role.")
+    if not re.fullmatch(rf"arn:aws:sns:{region}:{account}:[A-Za-z0-9_-]+", data["alert_topic_arn"]):
+        raise ValueError("The alert topic must belong to the environment account and region.")
+    if not re.fullmatch(rf"arn:aws:iam::{account}:role/[A-Za-z0-9_+=,.@/-]+", data["alertmanager_role_arn"]):
+        raise ValueError("The Alertmanager role must belong to the environment account.")
     return data
 
 
@@ -76,6 +81,8 @@ monitoring:
     enabled: true
     labels:
       release: kube-prometheus-stack
+  prometheusRules:
+    enabled: true
 aws:
   region: {quote(data["region"])}
   dynamodbJobTable: {quote(data["dynamodb_table"])}

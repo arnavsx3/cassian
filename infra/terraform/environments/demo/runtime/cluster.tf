@@ -95,11 +95,13 @@ resource "aws_eks_addon" "platform" {
 }
 output "deployment" {
   value = merge(var.foundation, {
-    cluster_name        = aws_eks_cluster.cassian.name
-    cluster_context     = aws_eks_cluster.cassian.arn
-    namespace           = "cassian"
-    api_role_arn        = aws_iam_role.workload["api"].arn
-    controller_role_arn = aws_iam_role.workload["controller"].arn
-    worker_role_arn     = aws_iam_role.workload["worker"].arn
+    cluster_name          = aws_eks_cluster.cassian.name
+    cluster_context       = aws_eks_cluster.cassian.arn
+    namespace             = "cassian"
+    api_role_arn          = aws_iam_role.workload["api"].arn
+    controller_role_arn   = aws_iam_role.workload["controller"].arn
+    worker_role_arn       = aws_iam_role.workload["worker"].arn
+    alert_topic_arn       = aws_sns_topic.alerts.arn
+    alertmanager_role_arn = aws_iam_role.alertmanager.arn
   })
 }

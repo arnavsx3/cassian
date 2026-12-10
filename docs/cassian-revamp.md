@@ -86,22 +86,22 @@ while keeping it small.
 
 ## Phase 3: Harden Spot and add alerts
 
-- [ ] Give the Spot node group several instance types of similar size, such
-      as `m7i-flex.large`, `m6i.large` and `m5.large`, so a reclaim of one
-      type does not take out all Spot capacity.
-- [ ] Fall back to On-Demand when a Spot attempt stays pending past the pending
+- [x] ~~Give the Spot node group several instance types.~~ Dropped: the
+      account's free tier allows only `m7i-flex.large`, so both node groups
+      keep that single type.
+- [x] Fall back to On-Demand when a Spot attempt stays pending past the pending
       timeout, instead of retrying on Spot.
-- [ ] Recover jobs stranded before their first worker: the reconciler launches
+- [x] Recover jobs stranded before their first worker: the reconciler launches
       the first worker for a `QUEUED` job that is older than a threshold and
       never had one.
-- [ ] Add PrometheusRules for these alerts:
+- [x] Add PrometheusRules for these alerts:
   - a job has made no progress for 10 minutes;
   - the controller is down;
   - a job used up its launch budget;
   - the newest checkpoint is older than a threshold.
-- [ ] Route alerts from Alertmanager to an SNS topic (created by Terraform)
+- [x] Route alerts from Alertmanager to an SNS topic (created by Terraform)
       with an email subscription.
-- [ ] Write a short runbook for each alert in `docs/runbooks/`.
+- [x] Write a short runbook for each alert in `docs/runbooks.md`.
 - [ ] Re-run the drill suite. Each report notes which alerts fired.
 
 **Done when:** the drills pass with the new node group, and each failure

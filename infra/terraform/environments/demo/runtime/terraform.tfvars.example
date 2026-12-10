@@ -11,3 +11,5 @@ foundation = {
   api_repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/cassian-api"
   worker_repository = "123456789012.dkr.ecr.us-east-1.amazonaws.com/cassian-worker"
 }
+# Optional: email address for Cassian alerts (accept the AWS confirmation email).
+# alert_email = "you@example.com"

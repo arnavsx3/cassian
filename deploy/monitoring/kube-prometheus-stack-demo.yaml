@@ -1,8 +1,19 @@
 # Lean observability stack for cassian-demo's small EKS managed node groups.
 # Grafana credentials live only in the monitoring/grafana-admin Secret created
 # at install time; never put them in Git.
+# Alertmanager sends Cassian alerts to SNS. The bootstrap helper adds the topic
+# ARN and the IRSA role from the exported environment at install time.
 alertmanager:
-  enabled: false
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+    nodeSelector:
+      cassian.io/capacity: on-demand
 
 defaultRules:
   create: false
@@ -77,3 +88,8 @@ prometheus:
     # across namespaces. The label selector above still limits which targets
     # are actually selected.
     serviceMonitorNamespaceSelector: {}
+    ruleSelectorNilUsesHelmValues: false
+    ruleSelector:
+      matchLabels:
+        release: kube-prometheus-stack
+    ruleNamespaceSelector: {}

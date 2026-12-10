@@ -46,6 +46,11 @@ variable "bootstrap_creator_admin" {
   default     = true
   description = "Preserve aws-login root creator access; supply explicit IAM access entries for role-based operators."
 }
+variable "alert_email" {
+  type        = string
+  default     = ""
+  description = "Email address subscribed to the cassian-alerts SNS topic; empty for none."
+}
 variable "instance_types" {
   type    = list(string)
   default = ["m7i-flex.large"]
