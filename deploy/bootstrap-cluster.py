@@ -67,8 +67,11 @@ def alertmanager_values():
             "eks.amazonaws.com/role-arn": ENVIRONMENT["alertmanager_role_arn"],
         }},
         "config": {
+            # The chart's default sub-routes and inhibit rules refer to a
+            # "null" receiver that this config replaces, so clear them.
             "route": {"receiver": "sns", "group_by": ["alertname"],
-                      "repeat_interval": "4h"},
+                      "repeat_interval": "4h", "routes": []},
+            "inhibit_rules": [],
             "receivers": [{"name": "sns", "sns_configs": [{
                 "topic_arn": ENVIRONMENT["alert_topic_arn"],
                 "sigv4": {"region": ENVIRONMENT["region"]},
