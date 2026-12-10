@@ -1,6 +1,6 @@
 # ADR 0005: Prove recovery with scripted drills and AWS FIS
 
-- Status: Accepted
+- Status: Superseded in part by [ADR 0007](0007-instance-termination-instead-of-fis.md)
 - Date: 2026-12-12
 
 ## Context

@@ -214,7 +214,7 @@ writes a report to `reports/drills/<date>-<scenario>.md` and `.json`:
 
 | Scenario | Failure injected |
 | --- | --- |
-| `spot-interruption` | A real Spot interruption from AWS FIS: a rebalance recommendation, the two-minute notice, then termination |
+| `node-termination` | The Spot node's EC2 instance is terminated with no warning, the worst case of a Spot reclaim |
 | `spot-drain` | `kubectl drain` of the Spot node running the worker (uncordoned afterwards) |
 | `pod-kill` | The worker Pod is force-deleted with no grace period, so the worker gets no chance to record anything |
 | `controller-restart` | The controller Deployment is restarted while the job runs |
@@ -235,17 +235,18 @@ with no replacement and no recovery counted.
 ```bash
 uv run python scripts/drill.py spot-drain
 uv run python scripts/drill.py all
-uv run python scripts/drill.py spot-interruption --workload trip_aggregation \
-  --dataset nyc-yellow-2024-01 --chunk-delay 5
+uv run python scripts/drill.py node-termination --workload trip_aggregation \
+  --dataset nyc-yellow-2024-01 --chunk-delay 3
 ```
 
 For `trip_aggregation` the drill runs `scripts/verify.py` instead of the
-checksum comparison. `--chunk-delay` pauses between files so a short job lasts
-long enough for the two-minute FIS notice.
+checksum comparison. `--chunk-delay` pauses between files so the 68-file job
+lasts long enough to interrupt.
 
-For the FIS drill, the script tags the worker's instance `cassian-drill=target`.
-The FIS template in the runtime root can interrupt only instances with that
-tag. FIS bills each experiment by the minute.
+AWS FIS was the first choice for sending a real Spot interruption, but this
+account has no FIS subscription, so `node-termination` terminates the instance
+directly with the operator's credentials
+([ADR 0007](decisions/0007-instance-termination-instead-of-fis.md)).
 
 To run drills from Jenkins, use **Build with Parameters**, untick
 `RELEASE_ENABLED`, tick `RUN_DRILLS`, and choose `DRILL_SCENARIO`. The build
@@ -254,7 +255,7 @@ archives the reports; commit them to `reports/drills/` to keep them.
 ## Cost comparison
 
 Run the same trip job twice, once `on_demand_only` and once `spot_preferred`
-with a FIS interruption, then price both:
+with a `node-termination` drill, then price both:
 
 ```bash
 uv run python scripts/cost_report.py --on-demand JOB-AAAA --spot JOB-BBBB

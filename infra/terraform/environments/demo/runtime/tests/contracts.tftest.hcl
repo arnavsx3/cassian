@@ -78,20 +78,6 @@ run "reject_alternate_unrestricted_endpoint" {
   expect_failures = [var.public_access_cidrs]
 }
 
-run "fis_drill_scope" {
-  command = plan
-
-  assert {
-    condition     = one(aws_fis_experiment_template.spot_interruption.action).action_id == "aws:ec2:send-spot-instance-interruptions" && one(one(aws_fis_experiment_template.spot_interruption.target).resource_tag).key == "cassian-drill"
-    error_message = "The drill must send a Spot interruption only to the instance it tags."
-  }
-
-  assert {
-    condition     = jsondecode(aws_iam_role_policy.fis.policy).Statement[0].Condition.StringEquals["aws:ResourceTag/cassian-drill"] == "target"
-    error_message = "FIS may interrupt only instances tagged as the drill target."
-  }
-}
-
 run "trip_data_scope" {
   command = plan
 

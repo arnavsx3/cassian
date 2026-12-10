@@ -6,7 +6,7 @@ from the job record and the S3 checkpoints. Reports are written to
 reports/drills/<date>-<scenario>.json and .md.
 
 Scenarios:
-  spot-interruption   Real Spot interruption from AWS FIS (2-minute notice).
+  node-termination    Terminate the Spot node's EC2 instance with no warning.
   spot-drain          kubectl drain of the Spot node running the worker.
   pod-kill            Force-delete the worker Pod with no grace period.
   controller-restart  Restart the controller while the job runs.
@@ -38,12 +38,10 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from cassian.workloads.processor import WorkloadProcessor
 
-SCENARIOS = ("spot-interruption", "spot-drain", "pod-kill", "controller-restart")
-INTERRUPTING_SCENARIOS = {"spot-interruption", "spot-drain", "pod-kill"}
+SCENARIOS = ("node-termination", "spot-drain", "pod-kill", "controller-restart")
+INTERRUPTING_SCENARIOS = {"node-termination", "spot-drain", "pod-kill"}
 API_SERVICE = "svc/cassian-cassian-api"
 CONTROLLER_DEPLOYMENT = "deploy/cassian-cassian-controller"
-FIS_TEMPLATE_NAME = "cassian-spot-interruption"
-DRILL_TAG = "cassian-drill=target"
 CHECKPOINT_KEY = re.compile(r"generations/(\d+)/checkpoints/(\d+)\.json$")
 
 
@@ -356,30 +354,17 @@ def checkpoint_keys(env: Environment, job_id: str) -> list[str]:
     return json.loads(output) or []
 
 
-def fis_template_id(env: Environment) -> str:
-    templates = json.loads(env.aws("fis", "list-experiment-templates"))
-    for template in templates["experimentTemplates"]:
-        if template.get("tags", {}).get("Name") == FIS_TEMPLATE_NAME:
-            return template["id"]
-    raise RuntimeError(f"No FIS experiment template tagged Name={FIS_TEMPLATE_NAME}")
-
-
 def inject(env: Environment, scenario: str, job_id: str, notes: list[str]) -> dict:
     """Cause the scenario's failure and return what is needed to clean up."""
     pod = worker_pod(env, job_id, 1)
     node = pod["spec"]["nodeName"]
-    if scenario == "spot-interruption":
+    if scenario == "node-termination":
         instance_id = env.kubectl(
             "get", "node", node, "-o", "jsonpath={.spec.providerID}", namespaced=False,
         ).rsplit("/", 1)[-1]
-        key, value = DRILL_TAG.split("=")
-        env.aws("ec2", "create-tags", "--resources", instance_id,
-                "--tags", f"Key={key},Value={value}")
-        experiment = json.loads(env.aws(
-            "fis", "start-experiment", "--experiment-template-id", fis_template_id(env),
-        ))["experiment"]["id"]
-        notes.append(f"FIS experiment `{experiment}` interrupted `{instance_id}` ({node}).")
-        return {"experiment": experiment}
+        env.aws("ec2", "terminate-instances", "--instance-ids", instance_id)
+        notes.append(f"Terminated Spot instance `{instance_id}` ({node}) with no warning.")
+        return {}
     if scenario == "spot-drain":
         env.kubectl("drain", node, "--ignore-daemonsets", "--delete-emptydir-data",
                     "--timeout=5m", capture=False, namespaced=False)

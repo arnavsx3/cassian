@@ -16,7 +16,7 @@ The plan works backwards from what a recruiter or interviewer reads. At the
 end, each of these statements must be true and backed by a committed report:
 
 1. "Ran long batch jobs on EC2 Spot with automatic fallback to On-Demand;
-   survived real Spot interruptions injected with AWS FIS with no lost work."
+   survived abrupt termination of the Spot node with no lost work."
 2. "Cut worker compute cost by N% compared with On-Demand only, measured from
    Spot price history and node runtime."
 3. "Automated failure drills in Jenkins that produce recovery-time reports, and
@@ -46,14 +46,15 @@ Show that the December fixes work on EKS, and turn the drills into one command.
       the job to finish, and writes `reports/drills/<date>-<scenario>.md` and
       `.json`. Scenarios:
   - `spot-drain`: drain the Spot node.
-  - `spot-interruption`: send a real Spot interruption with AWS FIS.
+  - `node-termination`: terminate the Spot node's instance with no warning
+    (AWS FIS needs a subscription this account does not have; see ADR 0007).
   - `pod-kill`: force-delete the worker Pod with no grace period.
   - `controller-restart`: restart the controller mid-job.
 - [ ] Each report records: time to detect the failure, time until the
       replacement is running, chunks processed twice, whether the result
       matched the expected checksum, and Spot and On-Demand runtime.
-- [ ] Add the FIS experiment template and its IAM role to the runtime
-      Terraform root.
+- [x] ~~Add the FIS experiment template.~~ Removed: the account has no FIS
+      subscription.
 - [ ] Add a `RUN_DRILLS` parameter to the Jenkins pipeline that runs the suite
       against the live environment and archives the reports.
 
@@ -111,7 +112,7 @@ scenario fires its expected alert by email.
 
 - [x] Add `scripts/cost_report.py`, which prices each attempt as described below.
 - [ ] Run the same real workload twice: once `on_demand_only`, once
-      `spot_preferred` with a FIS interruption. Price each run from measured
+      `spot_preferred` with a `node-termination` drill. Price each run from measured
       node runtime, Spot price history (`aws ec2 describe-spot-price-history`)
       and the On-Demand price. Write `reports/cost/<date>.md`.
 - [ ] Record the total cost of each AWS session from Cost Explorer, filtered by
