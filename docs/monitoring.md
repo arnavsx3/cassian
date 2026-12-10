@@ -2,7 +2,9 @@
 
 Cassian exposes low-cardinality Prometheus metrics at
 `/system/metrics`. Metrics are aggregated across the fleet; job IDs must stay
-in logs and traces rather than becoming Prometheus labels.
+in logs and traces rather than becoming Prometheus labels. Each scrape is
+built from a scan of the job table; scrapes within `METRICS_CACHE_SECONDS`
+(default 15) of the last scan on the same API replica reuse its result.
 
 ## Prerequisites
 

@@ -51,7 +51,9 @@ def create_app(
     app = FastAPI(title="Cassian", version="0.1.0", lifespan=lifespan)
     app.state.settings = runtime.settings
     app.state.job_controller = runtime.job_controller
-    app.state.prometheus_metrics = CassianPrometheusMetrics()
+    app.state.prometheus_metrics = CassianPrometheusMetrics(
+        cache_seconds=runtime.settings.metrics_cache_seconds
+    )
 
     app.include_router(health_router)
     app.include_router(system_router)

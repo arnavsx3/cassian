@@ -36,7 +36,7 @@ def fleet_overview(request: Request) -> FleetOverview:
 @router.get("/metrics", include_in_schema=False)
 def prometheus_metrics(request: Request) -> Response:
     controller = request.app.state.job_controller
-    payload, media_type = request.app.state.prometheus_metrics.render(
-        controller.list_jobs()
+    payload, media_type = request.app.state.prometheus_metrics.render_cached(
+        controller.list_jobs
     )
     return Response(content=payload, media_type=media_type)

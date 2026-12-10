@@ -149,3 +149,46 @@ def test_fleet_overview_calculates_recovery_runtime_and_priced_savings() -> None
     assert 'cassian_worker_runtime_seconds{placement="spot"} 120.0' in rendered
     assert "cassian_on_demand_fallbacks 1.0" in rendered
     assert "cassian_estimated_savings 0.01" in rendered
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_cached_metrics_reuse_a_recent_job_scan() -> None:
+    clock = FakeClock()
+    metrics = CassianPrometheusMetrics(cache_seconds=15, clock=clock)
+    scans = 0
+
+    def load_jobs():
+        nonlocal scans
+        scans += 1
+        return []
+
+    first, _ = metrics.render_cached(load_jobs)
+    clock.now = 14.9
+    second, _ = metrics.render_cached(load_jobs)
+    clock.now = 15.0
+    metrics.render_cached(load_jobs)
+
+    assert second == first
+    assert scans == 2
+
+
+def test_zero_cache_seconds_scans_on_every_scrape() -> None:
+    metrics = CassianPrometheusMetrics(cache_seconds=0, clock=FakeClock())
+    scans = 0
+
+    def load_jobs():
+        nonlocal scans
+        scans += 1
+        return []
+
+    metrics.render_cached(load_jobs)
+    metrics.render_cached(load_jobs)
+
+    assert scans == 2

@@ -1,6 +1,8 @@
 """Low-cardinality Prometheus metrics derived from persisted job state."""
 
-from collections.abc import Iterable
+import threading
+import time
+from collections.abc import Callable, Iterable
 
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -14,7 +16,16 @@ from cassian.services.observability import build_fleet_overview
 
 
 class CassianPrometheusMetrics:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        cache_seconds: float = 0.0,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self._cache_seconds = cache_seconds
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._cached: tuple[float, bytes] | None = None
         self.registry = CollectorRegistry()
         self.jobs_by_status = Gauge(
             "cassian_jobs_by_status",
@@ -79,6 +90,24 @@ class CassianPrometheusMetrics:
             "Estimated savings versus configured On-Demand rates.",
             registry=self.registry,
         )
+
+    def render_cached(
+        self, load_jobs: Callable[[], Iterable[JobView]]
+    ) -> tuple[bytes, str]:
+        """Render metrics, reusing a recent result instead of rescanning jobs.
+
+        Loading jobs scans the whole job table, so scrapes within
+        ``cache_seconds`` of the last scan share its result. The lock also
+        keeps concurrent scrapes from interleaving updates to the shared
+        gauges, since the route runs in FastAPI's threadpool.
+        """
+        with self._lock:
+            now = self._clock()
+            if self._cached is not None and now - self._cached[0] < self._cache_seconds:
+                return self._cached[1], CONTENT_TYPE_LATEST
+            payload, media_type = self.render(load_jobs())
+            self._cached = (now, payload)
+            return payload, media_type
 
     def render(self, jobs: Iterable[JobView]) -> tuple[bytes, str]:
         overview = build_fleet_overview(jobs)

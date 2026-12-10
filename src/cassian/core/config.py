@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     worker_pending_timeout_seconds: int = Field(default=600, gt=0)
     controller_reconcile_interval_seconds: int = Field(default=30, gt=0)
     max_worker_launch_attempts: int = Field(default=3, gt=0)
+    # Metrics scrapes within this many seconds of the last job-table scan
+    # reuse its result. Zero scans on every scrape.
+    metrics_cache_seconds: float = Field(default=15.0, ge=0)
     # Set these from the actual node-group rates used by this environment. They
     # intentionally default to None so Cassian never invents a savings figure.
     spot_worker_hourly_rate: float | None = Field(default=None, ge=0)
