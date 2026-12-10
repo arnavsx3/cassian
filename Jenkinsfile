@@ -170,7 +170,9 @@ pipeline {
                     uv sync --all-groups --frozen
                     environment_file=$(printf '%s' "$DRILL_ENVIRONMENT" | sed "s|^\\\$HOME|$HOME|")
                     test -f "$environment_file"
-                    uv run python scripts/drill.py "$DRILL_SCENARIO" --environment "$environment_file"
+                    # After a release in this build, wait for Argo CD to roll it out first.
+                    uv run python scripts/drill.py "$DRILL_SCENARIO" --environment "$environment_file" \
+                        ${API_DIGEST:+--release-digest "$API_DIGEST"}
                 '''
             }
             post {

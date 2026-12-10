@@ -41,6 +41,7 @@ from cassian.workloads.processor import WorkloadProcessor
 SCENARIOS = ("node-termination", "spot-drain", "pod-kill", "controller-restart")
 INTERRUPTING_SCENARIOS = {"node-termination", "spot-drain", "pod-kill"}
 API_SERVICE = "svc/cassian-cassian-api"
+API_DEPLOYMENT = "deploy/cassian-cassian-api"
 CONTROLLER_DEPLOYMENT = "deploy/cassian-cassian-controller"
 CHECKPOINT_KEY = re.compile(r"generations/(\d+)/checkpoints/(\d+)\.json$")
 
@@ -383,6 +384,36 @@ def checkpoint_keys(env: Environment, job_id: str) -> list[str]:
     return json.loads(output) or []
 
 
+def release_rolled_out(deployments: list[dict], digest: str) -> bool:
+    """True when every Deployment runs the image `digest` and has finished rolling out."""
+    if not deployments:
+        return False
+    for deployment in deployments:
+        spec, status = deployment["spec"], deployment.get("status", {})
+        images = [c["image"] for c in spec["template"]["spec"]["containers"]]
+        replicas = spec.get("replicas", 1)
+        if not all(image.endswith(f"@{digest}") for image in images):
+            return False
+        if status.get("observedGeneration", 0) < deployment["metadata"]["generation"]:
+            return False
+        if not (status.get("updatedReplicas", 0) == status.get("availableReplicas", 0)
+                == status.get("replicas", 0) == replicas):
+            return False
+    return True
+
+
+def wait_for_release(env: Environment, digest: str) -> None:
+    def rolled_out():
+        deployments = [
+            json.loads(env.kubectl("get", name, "-o", "json"))
+            for name in (API_DEPLOYMENT, CONTROLLER_DEPLOYMENT)
+        ]
+        return release_rolled_out(deployments, digest)
+
+    log(f"Waiting for Argo CD to roll out image {digest[:19]}")
+    wait_for(rolled_out, "the release to roll out", 15 * 60, interval=15)
+
+
 def inject(env: Environment, scenario: str, job_id: str, notes: list[str]) -> dict:
     """Cause the scenario's failure and return what is needed to clean up."""
     pod = worker_pod(env, job_id, 1)
@@ -519,7 +550,12 @@ def main() -> None:
     parser.add_argument("--environment", type=Path,
                         default=ROOT / ".cassian-local" / "environment.json")
     parser.add_argument("--report-dir", type=Path, default=ROOT / "reports" / "drills")
+    parser.add_argument("--release-digest",
+                        help="API image digest to wait for before the first drill, "
+                             "so the drills run against a release that was just published.")
     args = parser.parse_args()
+    if args.release_digest:
+        wait_for_release(Environment(args.environment), args.release_digest)
 
     scenarios = SCENARIOS if args.scenario == "all" else (args.scenario,)
     results = []

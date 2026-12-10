@@ -127,3 +127,32 @@ def test_controller_restart_must_not_replace_the_worker() -> None:
     assert "controller-restart" in drill.render_markdown(
         result, {"run_at": "now", "cluster_context": "ctx", "commit": "abc"}
     )
+
+
+DIGEST = "sha256:" + "a" * 64
+
+
+def deployment(image: str, generation: int = 2, observed: int = 2, updated: int = 1,
+               available: int = 1, replicas: int = 1) -> dict:
+    return {
+        "metadata": {"generation": generation},
+        "spec": {"replicas": 1, "template": {"spec": {"containers": [{"image": image}]}}},
+        "status": {"observedGeneration": observed, "updatedReplicas": updated,
+                   "availableReplicas": available, "replicas": replicas},
+    }
+
+
+def test_release_counts_as_rolled_out_once_every_deployment_runs_the_digest() -> None:
+    image = f"registry/cassian-api@{DIGEST}"
+
+    assert drill.release_rolled_out([deployment(image), deployment(image)], DIGEST)
+
+
+def test_release_is_not_rolled_out_while_an_old_image_or_old_pod_remains() -> None:
+    new = f"registry/cassian-api@{DIGEST}"
+    old = "registry/cassian-api@sha256:" + "b" * 64
+
+    assert not drill.release_rolled_out([deployment(new), deployment(old)], DIGEST)
+    assert not drill.release_rolled_out([deployment(new, observed=1)], DIGEST)
+    assert not drill.release_rolled_out([deployment(new, replicas=2, updated=1)], DIGEST)
+    assert not drill.release_rolled_out([], DIGEST)
