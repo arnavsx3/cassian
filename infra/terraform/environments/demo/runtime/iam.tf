@@ -34,6 +34,23 @@ locals {
   }
   table_arn      = "arn:aws:dynamodb:${var.region}:${var.account_id}:table/${var.foundation.dynamodb_table}"
   checkpoint_arn = "arn:aws:s3:::${var.foundation.checkpoint_bucket}/${var.foundation.checkpoint_prefix}/*"
+  bucket_arn     = "arn:aws:s3:::${var.foundation.checkpoint_bucket}"
+  # Trip aggregation reads its dataset and writes results in the same bucket.
+  input_arn  = "${local.bucket_arn}/cassian/input/*"
+  output_arn = "${local.bucket_arn}/cassian/output/*"
+  data_statements = {
+    api = [{
+      Effect    = "Allow"
+      Action    = ["s3:ListBucket"]
+      Resource  = local.bucket_arn
+      Condition = { StringLike = { "s3:prefix" = ["cassian/input/*"] } }
+    }]
+    controller = []
+    worker = [
+      { Effect = "Allow", Action = ["s3:GetObject"], Resource = local.input_arn },
+      { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = local.output_arn },
+    ]
+  }
 }
 resource "aws_iam_role" "workload" {
   for_each = local.workload_roles
@@ -65,6 +82,6 @@ resource "aws_iam_role_policy" "workload" {
       Effect   = "Allow"
       Action   = each.key == "worker" ? ["s3:GetObject", "s3:PutObject"] : ["s3:GetObject"]
       Resource = local.checkpoint_arn
-    }])
+    }], local.data_statements[each.key])
   })
 }

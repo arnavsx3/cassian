@@ -13,6 +13,9 @@ class Settings(BaseSettings):
     dynamodb_job_table: str | None = None
     s3_checkpoint_bucket: str | None = None
     s3_checkpoint_prefix: str = "cassian/checkpoints"
+    # Trip aggregation reads and writes under these prefixes of the same bucket.
+    s3_input_prefix: str = "cassian/input"
+    s3_output_prefix: str = "cassian/output"
 
     worker_chunk_delay_seconds: float = 0.05
     worker_heartbeat_timeout_seconds: int = Field(default=90, gt=0)

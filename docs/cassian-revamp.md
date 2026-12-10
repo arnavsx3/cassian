@@ -66,20 +66,20 @@ The current workload folds a checksum over numbered records, which makes
 checkpointing trivial. Replace it with work that reads and writes real data,
 while keeping it small.
 
-- [ ] Input: a public dataset copied into an S3 input prefix, for example a
+- [x] Input: a public dataset copied into an S3 input prefix, for example a
       month of NYC taxi trip files.
-- [ ] Each chunk is one input file. The worker computes aggregates (trips and
+- [x] Each chunk is one input file. The worker computes aggregates (trips and
       revenue per hour) and writes them to a key named after the job and chunk.
       A chunk that runs twice overwrites the same object, so nothing is
       duplicated.
-- [ ] The checkpoint records the next chunk to process. A replacement worker
+- [x] The checkpoint records the next chunk to process. A replacement worker
       resumes there.
-- [ ] A final step merges the chunk outputs and writes a manifest with row
+- [x] A final step merges the chunk outputs and writes a manifest with row
       counts and a hash. `scripts/verify.py` recomputes the result directly
       from the input and compares it with the manifest.
-- [ ] Keep the checksum workload as the fast workload for unit tests.
-- [ ] Scope the worker's IAM role to the input and output prefixes in Terraform.
-- [ ] ADR: workload contract and how repeated chunks stay safe.
+- [x] Keep the checksum workload as the fast workload for unit tests.
+- [x] Scope the worker's IAM role to the input and output prefixes in Terraform.
+- [x] ADR: workload contract and how repeated chunks stay safe.
 
 **Done when:** the drill suite from Phase 1 passes on the real workload, and
 `verify.py` confirms that an interrupted run matches an uninterrupted one.

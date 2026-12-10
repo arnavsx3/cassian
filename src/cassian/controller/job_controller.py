@@ -3,7 +3,8 @@ import logging
 from datetime import UTC, datetime
 
 from cassian.controller.worker_dispatcher import WorkerDispatchPort
-from cassian.domain.models import ExecutionPolicy, JobView
+from cassian.domain.models import ExecutionPolicy, JobView, Workload
+from cassian.infra.inputs import InputCatalog
 from cassian.services.job_state import AppState
 
 logger = logging.getLogger(__name__)
@@ -15,10 +16,12 @@ class JobController:
         state: AppState,
         worker_dispatcher: WorkerDispatchPort,
         max_worker_launch_attempts: int = 3,
+        input_catalog: InputCatalog | None = None,
     ) -> None:
         self.state = state
         self.worker_dispatcher = worker_dispatcher
         self.max_worker_launch_attempts = max_worker_launch_attempts
+        self.input_catalog = input_catalog
 
     async def submit_job(
         self,
@@ -29,7 +32,20 @@ class JobController:
         required_memory_gib: float,
         execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
         max_spot_interruptions: int = 2,
+        workload: Workload = Workload.CHECKSUM,
+        dataset: str | None = None,
+        chunk_delay_seconds: float | None = None,
     ) -> JobView:
+        input_keys: list[str] = []
+        if workload == Workload.TRIP_AGGREGATION:
+            if dataset is None or self.input_catalog is None:
+                raise ValueError("trip_aggregation jobs need a dataset")
+            input_keys = await asyncio.to_thread(self.input_catalog.list_inputs, dataset)
+            if not input_keys:
+                raise ValueError(f"Dataset {dataset} has no .csv.gz files")
+            # Each input file is one chunk.
+            total_records, chunk_size = len(input_keys), 1
+
         # State and Kubernetes calls block on network I/O, so they run in a
         # worker thread instead of stalling the API's event loop.
         job = await asyncio.to_thread(
@@ -40,6 +56,9 @@ class JobController:
             required_memory_gib=required_memory_gib,
             execution_policy=execution_policy,
             max_spot_interruptions=max_spot_interruptions,
+            workload=workload,
+            input_keys=input_keys,
+            chunk_delay_seconds=chunk_delay_seconds,
         )
 
         try:

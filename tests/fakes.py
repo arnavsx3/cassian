@@ -166,3 +166,34 @@ def kubernetes_settings(**overrides):
     }
     values.update(overrides)
     return Settings(**values)
+
+
+class FakeS3:
+    """The few S3 calls the trip workload and input catalog make."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, bytes] = {}
+        self.puts: list[str] = []
+
+    def get_object(self, *, Bucket: str, Key: str) -> dict:
+        import io
+
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def put_object(self, *, Bucket: str, Key: str, Body: bytes, **_) -> dict:
+        self.objects[Key] = Body
+        self.puts.append(Key)
+        return {}
+
+    def get_paginator(self, name: str):
+        objects = self.objects
+
+        class Paginator:
+            def paginate(self, *, Bucket: str, Prefix: str):
+                yield {
+                    "Contents": [
+                        {"Key": key} for key in sorted(objects) if key.startswith(Prefix)
+                    ]
+                }
+
+        return Paginator()

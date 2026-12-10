@@ -34,6 +34,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
 
 from cassian.workloads.processor import WorkloadProcessor
 
@@ -138,6 +139,7 @@ def evaluate(
     checkpoint_keys: list[str],
     expected_checksum: int | None,
     before_fault: dict | None = None,
+    output_verified: bool | None = None,
 ) -> DrillResult:
     attempts = job["attempts"]
     by_generation = checkpoint_sequences(checkpoint_keys)
@@ -152,6 +154,8 @@ def evaluate(
         "checksum_matches": expected_checksum is None
         or job["result_checksum"] == expected_checksum,
     }
+    if output_verified is not None:
+        checks["output_matches_one_pass"] = output_verified
     if scenario in INTERRUPTING_SCENARIOS:
         checks["replaced_once"] = len(attempts) == 2
         checks["spot_interruption_counted"] = job["spot_interruption_count"] == 1
@@ -407,8 +411,11 @@ def run_drill(args: argparse.Namespace) -> DrillResult:
     with api_forward(env) as api:
         submitted_at = datetime.now(UTC)
         job = http_json(f"{api}/jobs", {
+            "workload": args.workload,
+            "dataset": args.dataset,
             "total_records": args.records,
             "chunk_size": args.chunk_size,
+            "chunk_delay_seconds": args.chunk_delay,
             "required_vcpus": 1,
             "required_memory_gib": 1,
             "execution_policy": "spot_preferred",
@@ -440,9 +447,19 @@ def run_drill(args: argparse.Namespace) -> DrillResult:
             if "uncordon" in cleanup:
                 env.kubectl("uncordon", cleanup["uncordon"], capture=False, namespaced=False)
 
-    log("Job finished; computing the expected checksum and reading checkpoints")
-    expected = None if args.skip_verify else WorkloadProcessor().full_checksum(args.records)
+    log("Job finished; verifying the result and reading checkpoints")
+    expected = None
+    output_verified = None
+    if args.workload == "trip_aggregation":
+        import boto3
+        from verify import verify
+
+        s3 = boto3.client("s3", region_name=env.region)
+        output_verified = verify(s3, env.bucket, job_id)["matches"]
+    elif not args.skip_verify:
+        expected = WorkloadProcessor().full_checksum(args.records)
     result = evaluate(
+        output_verified=output_verified,
         scenario=args.scenario,
         job=final,
         fault_injected_at=fault_injected_at,
@@ -474,6 +491,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("scenario", choices=[*SCENARIOS, "all"])
+    parser.add_argument("--workload", choices=["checksum", "trip_aggregation"],
+                        default="checksum")
+    parser.add_argument("--dataset", help="Input dataset for trip_aggregation.")
+    parser.add_argument("--chunk-delay", type=float, default=None,
+                        help="Seconds to pause between chunks, to lengthen a short job.")
     parser.add_argument("--records", type=int, default=50_000_000)
     parser.add_argument("--chunk-size", type=int, default=100_000)
     parser.add_argument("--warmup-checkpoints", type=int, default=5)

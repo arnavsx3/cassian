@@ -189,6 +189,21 @@ kubectl --context "$CASSIAN_CONTEXT" -n argocd get secret argocd-initial-admin-s
 Check that `curl -fsS http://127.0.0.1:8000/health` returns `{"status":"ok"}`
 and that Prometheus shows the Cassian API target as up.
 
+## Load the trip dataset
+
+The `trip_aggregation` workload reads NYC Yellow Taxi trips from S3. Load one
+month (about 3 million rows, 60 files of 50,000 rows) into the data bucket:
+
+```bash
+uv run --with pyarrow python scripts/prepare_dataset.py --months 2024-01
+```
+
+Check a finished job's output against a single pass over the same files:
+
+```bash
+uv run python scripts/verify.py JOB-1234ABCD
+```
+
 ## Failure drills
 
 `scripts/drill.py` runs one failure scenario against the live cluster and
@@ -217,7 +232,13 @@ with no replacement and no recovery counted.
 ```bash
 uv run python scripts/drill.py spot-drain
 uv run python scripts/drill.py all
+uv run python scripts/drill.py spot-interruption --workload trip_aggregation \
+  --dataset nyc-yellow-2024-01 --chunk-delay 5
 ```
+
+For `trip_aggregation` the drill runs `scripts/verify.py` instead of the
+checksum comparison. `--chunk-delay` pauses between files so a short job lasts
+long enough for the two-minute FIS notice.
 
 For the FIS drill, the script tags the worker's instance `cassian-drill=target`.
 The FIS template in the runtime root can interrupt only instances with that

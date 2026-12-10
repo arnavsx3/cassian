@@ -22,6 +22,13 @@ class ExecutionPolicy(str, Enum):
     ON_DEMAND_ONLY = "on_demand_only"
 
 
+class Workload(str, Enum):
+    # Folds a checksum over numbered records; fast, used by tests and drills.
+    CHECKSUM = "checksum"
+    # Aggregates trip records from CSV files in S3, one file per chunk.
+    TRIP_AGGREGATION = "trip_aggregation"
+
+
 class ExecutionPlacement(str, Enum):
     SPOT = "spot"
     ON_DEMAND = "on_demand"
@@ -59,12 +66,19 @@ class WorkloadCheckpoint(BaseModel):
 
 
 class JobCreate(BaseModel):
+    workload: Workload = Workload.CHECKSUM
+    # For trip_aggregation: the dataset folder under the S3 input prefix.
+    # Its files become the job's chunks, and total_records is their count.
+    dataset: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,100}$")
     total_records: int = Field(default=200_000, gt=0)
     chunk_size: int = Field(default=50_000, gt=0)
     required_vcpus: int = Field(default=2, gt=0)
     required_memory_gib: float = Field(default=4.0, gt=0)
     execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED
     max_spot_interruptions: int = Field(default=2, gt=0)
+    # Pause between chunks, so drills can keep a short job running long
+    # enough to interrupt it. None uses the worker's default.
+    chunk_delay_seconds: float | None = Field(default=None, ge=0, le=60)
 
 
 class JobAbandon(BaseModel):
@@ -103,6 +117,10 @@ class FleetOverview(BaseModel):
 class JobView(BaseModel):
     job_id: str
     status: JobStatus
+    created_at: datetime | None = None
+    workload: Workload = Workload.CHECKSUM
+    input_keys: list[str] = Field(default_factory=list)
+    chunk_delay_seconds: float | None = None
     total_records: int
     chunk_size: int
     required_vcpus: int
@@ -122,6 +140,8 @@ class JobView(BaseModel):
     worker_heartbeat_at: datetime | None = None
     worker_generation: int = 0
     spot_interruption_count: int = 0
+    # Set when a Spot attempt never got a node; later attempts use On-Demand.
+    spot_capacity_unavailable: bool = False
     last_spot_interruption_at: datetime | None = None
     last_spot_interruption_action: str | None = None
     attempts: list[JobAttempt] = Field(default_factory=list)
@@ -139,10 +159,17 @@ class JobView(BaseModel):
         required_memory_gib: float = 4.0,
         execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
         max_spot_interruptions: int = 2,
+        workload: Workload = Workload.CHECKSUM,
+        input_keys: list[str] | None = None,
+        chunk_delay_seconds: float | None = None,
     ) -> "JobView":
         return cls(
             job_id=f"JOB-{uuid4().hex[:8].upper()}",
             status=JobStatus.SUBMITTING,
+            created_at=datetime.now(UTC),
+            workload=workload,
+            input_keys=input_keys or [],
+            chunk_delay_seconds=chunk_delay_seconds,
             total_records=total_records,
             chunk_size=chunk_size,
             required_vcpus=required_vcpus,
@@ -162,6 +189,9 @@ class JobView(BaseModel):
             return ExecutionPlacement.ON_DEMAND
 
         if self.spot_interruption_count >= self.max_spot_interruptions:
+            return ExecutionPlacement.ON_DEMAND
+
+        if self.spot_capacity_unavailable:
             return ExecutionPlacement.ON_DEMAND
 
         return ExecutionPlacement.SPOT

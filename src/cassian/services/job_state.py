@@ -1,4 +1,6 @@
+from collections.abc import Mapping
 from datetime import UTC, datetime
+from typing import Protocol
 
 from cassian.domain.models import (
     AttemptStatus,
@@ -7,6 +9,7 @@ from cassian.domain.models import (
     JobAttempt,
     JobStatus,
     JobView,
+    Workload,
     WorkloadCheckpoint,
 )
 from cassian.services.checkpoint_store import CheckpointStore
@@ -22,16 +25,20 @@ class WorkerLaunchLimitExceeded(RuntimeError):
     """Raised after a job reaches its configured worker-launch limit."""
 
 
+class ChunkProcessor(Protocol):
+    def process_chunk(self, job: JobView) -> JobView: ...
+
+
 class AppState:
     def __init__(
         self,
         job_repository: JobRepository,
         checkpoint_store: CheckpointStore,
-        workload_processor: WorkloadProcessor | None = None,
+        processors: Mapping[Workload, ChunkProcessor] | None = None,
     ) -> None:
         self.job_repository = job_repository
         self.checkpoint_store = checkpoint_store
-        self.workload_processor = workload_processor or WorkloadProcessor()
+        self.processors = {Workload.CHECKSUM: WorkloadProcessor(), **(processors or {})}
 
     def create_job(
         self,
@@ -42,6 +49,9 @@ class AppState:
         required_memory_gib: float = 4.0,
         execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
         max_spot_interruptions: int = 2,
+        workload: Workload = Workload.CHECKSUM,
+        input_keys: list[str] | None = None,
+        chunk_delay_seconds: float | None = None,
     ) -> JobView:
         job = JobView.new(
             total_records=total_records,
@@ -50,6 +60,9 @@ class AppState:
             required_memory_gib=required_memory_gib,
             execution_policy=execution_policy,
             max_spot_interruptions=max_spot_interruptions,
+            workload=workload,
+            input_keys=input_keys,
+            chunk_delay_seconds=chunk_delay_seconds,
         )
         return self.job_repository.create(job)
 
@@ -205,7 +218,10 @@ class AppState:
 
     def advance_job(self, job_id: str, *, worker_generation: int) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
-        job = self.workload_processor.process_chunk(job)
+        processor = self.processors.get(job.workload)
+        if processor is None:
+            raise RuntimeError(f"No processor is configured for {job.workload.value}")
+        job = processor.process_chunk(job)
         checkpoint = WorkloadCheckpoint(
             job_id=job.job_id,
             generation=job.worker_generation,

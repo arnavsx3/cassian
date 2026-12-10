@@ -101,3 +101,35 @@ async def test_job_accepts_execution_policy(tmp_path) -> None:
     assert response.json()["execution_policy"] == "on_demand_only"
     assert response.json()["max_spot_interruptions"] == 4
     assert response.json()["attempts"][0]["placement"] == "on_demand"
+
+
+class StaticCatalog:
+    def __init__(self, keys: list[str]) -> None:
+        self.keys = keys
+
+    def list_inputs(self, dataset: str) -> list[str]:
+        return self.keys if dataset == "sample" else []
+
+
+@pytest.mark.asyncio
+async def test_trip_job_turns_each_input_file_into_a_chunk(tmp_path) -> None:
+    app = create_app(
+        settings=kubernetes_settings(),
+        job_repository=FileJobRepository(base_path=tmp_path / "jobs"),
+        checkpoint_store=FileCheckpointStore(base_path=tmp_path / "checkpoints"),
+        kubernetes_client=FakeKubernetesBatchClient(),
+        input_catalog=StaticCatalog(["in/a.csv.gz", "in/b.csv.gz"]),
+    )
+
+    async with client_for(app) as client:
+        accepted = await client.post(
+            "/jobs", json={"workload": "trip_aggregation", "dataset": "sample"}
+        )
+        missing = await client.post(
+            "/jobs", json={"workload": "trip_aggregation", "dataset": "empty"}
+        )
+
+    assert accepted.status_code == 201
+    assert accepted.json()["total_records"] == 2
+    assert accepted.json()["input_keys"] == ["in/a.csv.gz", "in/b.csv.gz"]
+    assert missing.status_code == 422

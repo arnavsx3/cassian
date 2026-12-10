@@ -11,6 +11,9 @@ async def create_job(request: Request, payload: JobCreate) -> JobView:
 
     try:
         return await controller.submit_job(
+            workload=payload.workload,
+            dataset=payload.dataset,
+            chunk_delay_seconds=payload.chunk_delay_seconds,
             total_records=payload.total_records,
             chunk_size=payload.chunk_size,
             required_vcpus=payload.required_vcpus,
@@ -18,6 +21,8 @@ async def create_job(request: Request, payload: JobCreate) -> JobView:
             execution_policy=payload.execution_policy,
             max_spot_interruptions=payload.max_spot_interruptions,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=503,

@@ -84,7 +84,8 @@ class Worker:
                     )
                     return True
 
-                await asyncio.sleep(self.chunk_delay_seconds)
+                delay = job.chunk_delay_seconds
+                await asyncio.sleep(self.chunk_delay_seconds if delay is None else delay)
         except (CheckpointConflictError, WorkerFencedError):
             logger.info("Worker for job %s was fenced and is stopping", job_id)
             return False

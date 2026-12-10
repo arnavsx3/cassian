@@ -23,6 +23,18 @@ Exactly one controller runs at a time. The chart rejects more than one replica
 and rolls the controller out with `Recreate`
 ([ADR 0004](decisions/0004-single-active-controller.md)).
 
+## Workloads
+
+| Workload | Chunk | Output |
+| --- | --- | --- |
+| `checksum` | A range of numbered records | A running checksum |
+| `trip_aggregation` | One gzip CSV file of NYC taxi trips from `cassian/input/<dataset>/` | Hourly trip counts and fare totals in `cassian/output/<job>/` |
+
+For `trip_aggregation`, each chunk's summary is written to a key named after the
+job and chunk index, so repeating a chunk overwrites the same object with the
+same bytes. After the last chunk the worker merges the parts into
+`result.json` and a manifest ([ADR 0006](decisions/0006-trip-aggregation-workload.md)).
+
 ## Placement
 
 A job uses one of two policies:

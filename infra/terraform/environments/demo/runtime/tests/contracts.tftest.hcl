@@ -32,8 +32,8 @@ run "placement_contract" {
     error_message = "Workers can publish checkpoints only inside the application prefix and cannot delete them."
   }
   assert {
-    condition     = length(jsondecode(aws_iam_role_policy.workload["api"].policy).Statement) == 1 && jsondecode(aws_iam_role_policy.workload["controller"].policy).Statement[1].Action == ["s3:GetObject"]
-    error_message = "Keep API table-only and controller checkpoint-read boundaries."
+    condition     = length(jsondecode(aws_iam_role_policy.workload["api"].policy).Statement) == 2 && jsondecode(aws_iam_role_policy.workload["api"].policy).Statement[1].Action == ["s3:ListBucket"] && jsondecode(aws_iam_role_policy.workload["controller"].policy).Statement[1].Action == ["s3:GetObject"]
+    error_message = "Keep the API to the table and input listing, and the controller to checkpoint reads."
   }
 }
 run "reject_wrong_foundation" {
@@ -89,5 +89,19 @@ run "fis_drill_scope" {
   assert {
     condition     = jsondecode(aws_iam_role_policy.fis.policy).Statement[0].Condition.StringEquals["aws:ResourceTag/cassian-drill"] == "target"
     error_message = "FIS may interrupt only instances tagged as the drill target."
+  }
+}
+
+run "trip_data_scope" {
+  command = plan
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.workload["worker"].policy).Statement[2].Resource == "arn:aws:s3:::cassian-checkpoints-123456789012-us-east-1/cassian/input/*" && jsondecode(aws_iam_role_policy.workload["worker"].policy).Statement[2].Action == ["s3:GetObject"]
+    error_message = "Workers may only read the trip dataset."
+  }
+
+  assert {
+    condition     = jsondecode(aws_iam_role_policy.workload["api"].policy).Statement[1].Condition.StringLike["s3:prefix"] == ["cassian/input/*"]
+    error_message = "The API may list only the input prefix."
   }
 }
