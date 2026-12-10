@@ -22,6 +22,7 @@
       "type": "object",
       "required": ["image", "serviceAccount"],
       "properties": {
+        "replicaCount": {"type": "integer", "minimum": 0, "maximum": 1},
         "image": {
           "type": "object",
           "required": ["repository", "tag"],
@@ -47,13 +48,6 @@
       "required": ["workerImage"],
       "properties": {
         "workerImage": {"type": "string", "minLength": 1}
-      }
-    },
-    "pricing": {
-      "type": "object",
-      "properties": {
-        "spotWorkerHourlyRate": {"type": "string"},
-        "onDemandWorkerHourlyRate": {"type": "string"}
       }
     },
     "worker": {

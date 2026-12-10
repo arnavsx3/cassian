@@ -20,11 +20,10 @@ monitoring:
     enabled: true
     labels:
       release: kube-prometheus-stack
+  prometheusRules:
+    enabled: true
 aws:
   region: "us-east-1"
   dynamodbJobTable: "cassian-jobs"
   checkpointBucket: "cassian-checkpoints-161012475209-us-east-1"
   checkpointPrefix: "cassian/checkpoints"
-pricing:
-  spotWorkerHourlyRate: ""
-  onDemandWorkerHourlyRate: ""

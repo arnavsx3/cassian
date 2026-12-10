@@ -6,6 +6,10 @@ metadata:
     {{- include "cassian.controllerLabels" . | nindent 4 }}
 spec:
   replicas: {{ .Values.controller.replicaCount }}
+  # The controller has no leader election. Recreate stops the old Pod before
+  # the new one starts, so two reconcilers never run during a rollout.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "cassian.name" . }}
@@ -29,26 +33,12 @@ spec:
           env:
             - name: AWS_REGION
               value: {{ .Values.aws.region | quote }}
-            - name: JOB_BACKEND
-              value: dynamodb
             - name: DYNAMODB_JOB_TABLE
               value: {{ .Values.aws.dynamodbJobTable | quote }}
-            - name: CHECKPOINT_BACKEND
-              value: s3
             - name: S3_CHECKPOINT_BUCKET
               value: {{ .Values.aws.checkpointBucket | quote }}
             - name: S3_CHECKPOINT_PREFIX
               value: {{ .Values.aws.checkpointPrefix | quote }}
-            {{- with .Values.pricing.spotWorkerHourlyRate }}
-            - name: SPOT_WORKER_HOURLY_RATE
-              value: {{ . | quote }}
-            {{- end }}
-            {{- with .Values.pricing.onDemandWorkerHourlyRate }}
-            - name: ON_DEMAND_WORKER_HOURLY_RATE
-              value: {{ . | quote }}
-            {{- end }}
-            - name: WORKER_EXECUTION_MODE
-              value: kubernetes
             - name: KUBERNETES_NAMESPACE
               value: {{ .Release.Namespace | quote }}
             - name: KUBERNETES_WORKER_IMAGE
@@ -63,8 +53,6 @@ spec:
               value: {{ .Values.worker.onDemandNodeSelector | toJson | quote }}
             - name: KUBERNETES_WORKER_TERMINATION_GRACE_PERIOD_SECONDS
               value: {{ .Values.worker.terminationGracePeriodSeconds | quote }}
-            - name: EMBEDDED_WORKER_ENABLED
-              value: "false"
           resources:
             {{- toYaml .Values.controller.resources | nindent 12 }}
           securityContext:

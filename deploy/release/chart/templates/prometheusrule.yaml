@@ -1,0 +1,47 @@
+{{- if .Values.monitoring.prometheusRules.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "cassian.fullname" . }}-alerts
+  labels:
+    {{- include "cassian.apiLabels" . | nindent 4 }}
+    {{- toYaml .Values.monitoring.prometheusRules.labels | nindent 4 }}
+spec:
+  groups:
+    - name: cassian
+      rules:
+        - alert: CassianNoProgress
+          expr: |
+            sum(cassian_jobs_by_status{status=~"RUNNING|RECOVERING"}) > 0
+            and sum(delta(cassian_processed_records[10m])) <= 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: Cassian jobs are active but no records were processed in 10 minutes.
+            runbook: docs/runbooks.md#cassiannoprogress
+        - alert: CassianControllerDown
+          expr: |
+            sum(kube_deployment_status_replicas_available{namespace="{{ .Release.Namespace }}", deployment="{{ include "cassian.fullname" . }}-controller"}) < 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: The Cassian controller has had no available replica for 5 minutes.
+            runbook: docs/runbooks.md#cassiancontrollerdown
+        - alert: CassianJobFailed
+          expr: sum(delta(cassian_jobs_by_status{status="FAILED"}[15m])) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: A Cassian job used up its launch budget and failed.
+            runbook: docs/runbooks.md#cassianjobfailed
+        - alert: CassianCheckpointStale
+          expr: max(cassian_checkpoint_age_seconds_p95) > 600
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: Active Cassian jobs have not written a checkpoint in over 10 minutes.
+            runbook: docs/runbooks.md#cassiancheckpointstale
+{{- end }}

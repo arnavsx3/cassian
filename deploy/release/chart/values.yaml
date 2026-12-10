@@ -62,6 +62,11 @@ monitoring:
     interval: 30s
     labels:
       release: kube-prometheus-stack
+  prometheusRules:
+    # Enable when Prometheus Operator CRDs are installed in the cluster.
+    enabled: false
+    labels:
+      release: kube-prometheus-stack
   grafanaDashboards:
     enabled: true
     configMapLabels:
@@ -73,11 +78,6 @@ aws:
   checkpointBucket: REPLACE_WITH_CHECKPOINT_BUCKET
   checkpointPrefix: cassian/checkpoints
 
-pricing:
-  # Set these to the actual hourly node-group rates for the deployed worker
-  # shape. Leaving them empty suppresses savings estimates rather than guessing.
-  spotWorkerHourlyRate: ""
-  onDemandWorkerHourlyRate: ""
 
 kubernetes:
   workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:latest
