@@ -108,6 +108,13 @@ class KubernetesReconciler:
                 observation.disrupted,
             )
 
+        # A worker exits 0 without completing the job when it stops on a
+        # checkpoint conflict. Its Job then looks finished while the record
+        # still expects progress. If the worker completed the job after this
+        # pass listed it, recovery re-reads the record and is fenced.
+        if state == KubernetesJobState.SUCCEEDED:
+            return ("Kubernetes Job succeeded before the job completed", False)
+
         # A Pending Job has not started its worker, so it cannot heartbeat yet.
         # Treating its launch request as a heartbeat causes capacity shortages to
         # churn through recovery attempts before the scheduler can place it.

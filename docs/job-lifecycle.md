@@ -81,7 +81,8 @@ interruption, and exiting non-zero so Kubernetes does not report success.
 ## Reconciliation
 
 The controller's `KubernetesReconciler` reads persisted jobs and Kubernetes Job
-status. It recovers missing/failed Jobs and running workers with stale heartbeats.
+status. It recovers missing/failed Jobs, Jobs that succeeded while the record is
+not `COMPLETED`, and running workers with stale heartbeats.
 Pending Jobs are allowed to wait for capacity without being treated as stale.
 Failure classification reads the failed attempt's Pods. An outside disruption
 (a `DisruptionTarget` condition, an eviction or node-shutdown Pod reason, the

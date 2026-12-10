@@ -256,3 +256,48 @@ def test_workload_failures_exhaust_the_launch_budget(tmp_path) -> None:
     assert failed.status == JobStatus.FAILED
     assert failed.failure_reason == "Exceeded maximum worker launch attempts (3)."
     assert len(dispatcher.launches) == 3
+
+
+def test_succeeded_kubernetes_job_for_an_incomplete_job_is_recovered(
+    tmp_path,
+) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    reconcile_once(controller, observed(KubernetesJobState.SUCCEEDED))
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.status == JobStatus.RECOVERING
+    assert recovered.attempts[0].status == AttemptStatus.FAILED
+    assert recovered.attempts[0].failure_reason == (
+        "Kubernetes Job succeeded before the job completed"
+    )
+    assert dispatcher.launches[-1] == (2, ExecutionPlacement.SPOT)
+
+
+class CompletingInspector:
+    """Completes the job between the reconciler's list and its recovery."""
+
+    def __init__(self, state: AppState, job_id: str, generation: int) -> None:
+        self.state = state
+        self.job_id = job_id
+        self.generation = generation
+
+    def inspect(self, *, name: str, pod_selector: str | None = None):
+        while self.state.get_job(self.job_id).status != JobStatus.COMPLETED:
+            self.state.advance_job(self.job_id, worker_generation=self.generation)
+        return observed(KubernetesJobState.SUCCEEDED)
+
+
+def test_job_completed_during_reconciliation_is_not_relaunched(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    KubernetesReconciler(
+        controller=controller,
+        inspector=CompletingInspector(  # type: ignore[arg-type]
+            state, job.job_id, job.worker_generation
+        ),
+        stale_after=timedelta(seconds=90),
+    ).reconcile()
+
+    assert state.get_job(job.job_id).status == JobStatus.COMPLETED
+    assert len(dispatcher.launches) == 1
