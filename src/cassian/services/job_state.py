@@ -338,7 +338,7 @@ class AppState:
     ) -> JobView:
         job = self._require_job(job_id)
 
-        if job.worker_launch_attempts >= max_attempts:
+        if self._spent_launch_attempts(job) >= max_attempts:
             self.mark_failed(
                 job_id,
                 reason=f"Exceeded maximum worker launch attempts ({max_attempts}).",
@@ -446,6 +446,24 @@ class AppState:
         )
         job.attempts.append(attempt)
         return attempt
+
+    @staticmethod
+    def _spent_launch_attempts(job: JobView) -> int:
+        """Count the attempts that use up the job's launch budget.
+
+        Spot interruptions are bounded separately by ``max_spot_interruptions``,
+        after which placement moves to On-Demand, so they do not spend the
+        launch budget. Otherwise a job allowed several Spot interruptions could
+        run out of launches before it ever reached On-Demand.
+        """
+        return sum(
+            1
+            for attempt in job.attempts
+            if not (
+                attempt.status == AttemptStatus.INTERRUPTED
+                and attempt.placement == ExecutionPlacement.SPOT
+            )
+        )
 
     def _current_attempt(self, job: JobView) -> JobAttempt | None:
         for attempt in reversed(job.attempts):

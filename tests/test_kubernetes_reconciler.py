@@ -10,6 +10,7 @@ from cassian.domain.models import (
     AttemptStatus,
     ExecutionPlacement,
     JobAttempt,
+    JobStatus,
     JobView,
 )
 from cassian.infra.job_repositories import FileJobRepository
@@ -106,7 +107,7 @@ class StubInspector:
         return self.observation
 
 
-def launched_spot_job(tmp_path):
+def launched_spot_job(tmp_path, *, max_spot_interruptions: int = 2):
     state = AppState(job_repository=FileJobRepository(tmp_path))
     dispatcher = StubDispatcher()
     controller = JobController(
@@ -114,8 +115,13 @@ def launched_spot_job(tmp_path):
         job_queue=InMemoryJobQueue(),
         worker_dispatcher=dispatcher,
         enqueue_jobs=False,
+        max_worker_launch_attempts=3,
     )
-    job = state.create_job(total_records=1_000, chunk_size=100)
+    job = state.create_job(
+        total_records=1_000,
+        chunk_size=100,
+        max_spot_interruptions=max_spot_interruptions,
+    )
     job = controller._launch_worker(job.job_id)
     state.mark_running(job.job_id, worker_generation=job.worker_generation)
     return state, controller, dispatcher, job
@@ -199,3 +205,54 @@ def test_workload_failure_is_not_a_spot_interruption(tmp_path) -> None:
     recovered = state.get_job(job.job_id)
     assert recovered.spot_interruption_count == 0
     assert recovered.attempts[0].status == AttemptStatus.FAILED
+
+
+SPOT_DISRUPTION = KubernetesJobObservation(
+    KubernetesJobState.FAILED,
+    reason="BackoffLimitExceeded: EvictionByEvictionAPI",
+    disrupted=True,
+)
+WORKLOAD_FAILURE = KubernetesJobObservation(
+    KubernetesJobState.FAILED, reason="BackoffLimitExceeded"
+)
+
+
+def test_spot_interruptions_do_not_spend_the_launch_budget(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(
+        tmp_path, max_spot_interruptions=4
+    )
+
+    for _ in range(4):
+        reconcile_once(controller, SPOT_DISRUPTION)
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.status == JobStatus.RECOVERING
+    assert recovered.spot_interruption_count == 4
+    assert dispatcher.launches[-1] == (5, ExecutionPlacement.ON_DEMAND)
+
+
+def test_on_demand_disruption_after_fallback_is_relaunched(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    reconcile_once(controller, SPOT_DISRUPTION)
+    reconcile_once(controller, SPOT_DISRUPTION)
+    reconcile_once(controller, SPOT_DISRUPTION)
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.status == JobStatus.RECOVERING
+    assert recovered.spot_interruption_count == 2
+    assert recovered.attempts[2].placement == ExecutionPlacement.ON_DEMAND
+    assert recovered.attempts[2].status == AttemptStatus.INTERRUPTED
+    assert dispatcher.launches[-1] == (4, ExecutionPlacement.ON_DEMAND)
+
+
+def test_workload_failures_exhaust_the_launch_budget(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    for _ in range(3):
+        reconcile_once(controller, WORKLOAD_FAILURE)
+
+    failed = state.get_job(job.job_id)
+    assert failed.status == JobStatus.FAILED
+    assert failed.failure_reason == "Exceeded maximum worker launch attempts (3)."
+    assert len(dispatcher.launches) == 3

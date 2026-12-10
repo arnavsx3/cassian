@@ -5,7 +5,12 @@
 Each job uses `spot_preferred` or `on_demand_only`. Spot-preferred work starts
 on Spot and falls back to On-Demand after `max_spot_interruptions`. Ordinary
 workload failures do not increment that counter. `MAX_WORKER_LAUNCH_ATTEMPTS`
-bounds the total number of worker launches, including the initial attempt.
+(default 3) bounds the worker launches a job may spend, including the initial
+attempt. Spot interruptions do not spend it, because `max_spot_interruptions`
+already bounds them before placement moves to On-Demand. Every other attempt
+does: workload failures, missing Jobs, stale heartbeats and On-Demand
+disruptions. A job can therefore make at most `max_spot_interruptions +
+MAX_WORKER_LAUNCH_ATTEMPTS` launches.
 
 The API accepts record/chunk counts, CPU/memory requests, execution policy,
 and the Spot interruption limit. Checkpoints are written after every processed
