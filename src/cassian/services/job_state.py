@@ -305,6 +305,7 @@ class AppState:
         *,
         expected_generation: int,
         reason: str = "Worker became unavailable",
+        spot_capacity_unavailable: bool = False,
         now: datetime | None = None,
     ) -> JobView:
         job = self._require_worker_generation(job_id, expected_generation)
@@ -314,6 +315,12 @@ class AppState:
 
         recovered_at = now or datetime.now(UTC)
         attempt = self._current_attempt(job)
+        if (
+            spot_capacity_unavailable
+            and attempt is not None
+            and attempt.placement == ExecutionPlacement.SPOT
+        ):
+            job.spot_capacity_unavailable = True
         if attempt is not None and attempt.status not in {
             AttemptStatus.INTERRUPTED,
             AttemptStatus.FAILED,

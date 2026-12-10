@@ -406,3 +406,40 @@ def test_failure_to_delete_an_old_job_does_not_block_recovery(tmp_path) -> None:
     reconcile_once(controller, observed(KubernetesJobState.RUNNING))
 
     assert state.get_job(job.job_id).worker_generation == 2
+
+
+def test_spot_attempt_that_never_started_falls_back_to_on_demand(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path, max_spot_interruptions=5)
+    current = state.get_job(job.job_id)
+    current.worker_launch_requested_at = datetime.now(UTC) - timedelta(hours=1)
+    state.job_repository.save(current)
+
+    KubernetesReconciler(
+        controller=controller,
+        inspector=StubInspector(observed(KubernetesJobState.PENDING)),  # type: ignore[arg-type]
+        stale_after=timedelta(seconds=90),
+        pending_after=timedelta(minutes=10),
+    ).reconcile()
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.spot_capacity_unavailable
+    assert recovered.spot_interruption_count == 0
+    assert dispatcher.launches[-1] == (2, ExecutionPlacement.ON_DEMAND)
+
+
+def test_job_stranded_before_its_first_worker_is_launched(tmp_path) -> None:
+    state = AppState(FileJobRepository(tmp_path), InMemoryCheckpointStore())
+    dispatcher = StubDispatcher()
+    controller = JobController(state=state, worker_dispatcher=dispatcher)
+    stranded = state.create_job(total_records=1_000, chunk_size=100)
+    state.mark_queued(stranded.job_id)
+    current = state.get_job(stranded.job_id)
+    current.created_at = datetime.now(UTC) - timedelta(minutes=5)
+    state.job_repository.save(current)
+    fresh = state.create_job(total_records=1_000, chunk_size=100)
+
+    reconcile_once(controller, observed(KubernetesJobState.MISSING))
+
+    assert state.get_job(stranded.job_id).worker_generation == 1
+    assert state.get_job(fresh.job_id).worker_generation == 0
+    assert dispatcher.launches == [(1, ExecutionPlacement.SPOT)]

@@ -18,6 +18,10 @@ from cassian.services.job_state import WorkerFencedError, WorkerLaunchLimitExcee
 
 logger = logging.getLogger(__name__)
 
+# A job in one of these states with no generation was accepted but never got
+# its first worker, for example because the API stopped mid-submission.
+_UNLAUNCHED_STATUSES = {JobStatus.SUBMITTING, JobStatus.QUEUED}
+
 _TERMINAL_STATUSES = {
     JobStatus.COMPLETED,
     JobStatus.FAILED,
@@ -50,7 +54,12 @@ class KubernetesReconciler:
         replacements: list[JobView] = []
 
         for job in self.controller.list_jobs():
-            if job.status in _TERMINAL_STATUSES or job.worker_generation < 1:
+            if job.status in _TERMINAL_STATUSES:
+                continue
+            if job.worker_generation < 1:
+                launched = self._launch_stranded(job, current_time)
+                if launched is not None:
+                    replacements.append(launched)
                 continue
 
             observation = self.inspector.inspect(
@@ -72,6 +81,7 @@ class KubernetesReconciler:
                 continue
 
             reason, disrupted = recovery
+            never_scheduled = observation.state == KubernetesJobState.PENDING
             try:
                 replacements.append(
                     self.controller.recover_attempt(
@@ -80,6 +90,7 @@ class KubernetesReconciler:
                         reason=reason,
                         disrupted=disrupted,
                         stop_previous_job=observation.state in _ACTIVE_STATES,
+                        spot_capacity_unavailable=never_scheduled,
                         now=current_time,
                     )
                 )
@@ -97,6 +108,21 @@ class KubernetesReconciler:
                 logger.exception("Failed to reconcile Kubernetes Job for %s", job.job_id)
 
         return replacements
+
+    def _launch_stranded(self, job: JobView, now: datetime) -> JobView | None:
+        if job.status not in _UNLAUNCHED_STATUSES or job.created_at is None:
+            return None
+        # Leave a new job to the API that is still submitting it.
+        if job.created_at > now - self.stale_after:
+            return None
+        try:
+            logger.warning("Launching the first worker for stranded job %s", job.job_id)
+            return self.controller.launch_first_worker(job.job_id)
+        except (JobRepositoryConflictError, WorkerFencedError):
+            return None
+        except Exception:
+            logger.exception("Failed to launch stranded job %s", job.job_id)
+            return None
 
     def _recovery_request(
         self,

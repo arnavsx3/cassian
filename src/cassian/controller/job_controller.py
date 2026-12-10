@@ -90,6 +90,7 @@ class JobController:
         reason: str,
         disrupted: bool,
         stop_previous_job: bool = False,
+        spot_capacity_unavailable: bool = False,
         now: datetime | None = None,
     ) -> JobView:
         """Finish one fenced attempt and launch its deterministic replacement.
@@ -102,6 +103,9 @@ class JobController:
         ``stop_previous_job`` deletes the replaced attempt's Kubernetes Job
         once its generation is fenced. Use it when that Job is still active,
         for example a hung worker or a Pod that never got a node.
+
+        ``spot_capacity_unavailable`` means a Spot attempt never got a node,
+        so the job's later attempts run on On-Demand.
         """
         current_time = now or datetime.now(UTC)
         if disrupted:
@@ -115,6 +119,7 @@ class JobController:
             job_id,
             expected_generation=expected_generation,
             reason=reason,
+            spot_capacity_unavailable=spot_capacity_unavailable,
             now=current_time,
         )
         try:
@@ -125,6 +130,10 @@ class JobController:
                 # Only stop the old attempt once a newer generation fences it.
                 if current is not None and current.worker_generation > expected_generation:
                     self._stop_superseded_job(job_id, expected_generation)
+
+    def launch_first_worker(self, job_id: str) -> JobView:
+        """Launch generation 1 for a job whose submission never got that far."""
+        return self._launch_worker(job_id)
 
     def _stop_superseded_job(self, job_id: str, worker_generation: int) -> None:
         if worker_generation < 1:
