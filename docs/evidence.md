@@ -48,6 +48,12 @@ and Alertmanager published it to SNS with no failures
 `RUN_DRILLS` stage. The alert email was not delivered because the SNS
 subscription had not been confirmed.
 
+**Teardown.** The runtime root was destroyed the same evening (32 resources).
+A check afterwards found no EKS cluster, running instances, Elastic IPs, NAT
+gateways, load balancers or cluster volumes. The foundation (job table,
+checkpoint and data bucket, ECR images) and the state bucket were kept for the
+next session.
+
 ## 2026-10-14: Terraform rebuild and Spot recovery
 
 The whole environment was built from Terraform in account `161012475209`,
