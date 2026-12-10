@@ -189,54 +189,43 @@ kubectl --context "$CASSIAN_CONTEXT" -n argocd get secret argocd-initial-admin-s
 Check that `curl -fsS http://127.0.0.1:8000/health` returns `{"status":"ok"}`
 and that Prometheus shows the Cassian API target as up.
 
-## Recovery drill
+## Failure drills
 
-Run this only against the demo cluster. Confirm the context and that the node
-you will drain is labelled `cassian.io/capacity=spot`:
+`scripts/drill.py` runs one failure scenario against the live cluster and
+writes a report to `reports/drills/<date>-<scenario>.md` and `.json`:
 
-```bash
-kubectl --context "$CASSIAN_CONTEXT" get nodes -L cassian.io/capacity
-```
+| Scenario | Failure injected |
+| --- | --- |
+| `spot-interruption` | A real Spot interruption from AWS FIS: a rebalance recommendation, the two-minute notice, then termination |
+| `spot-drain` | `kubectl drain` of the Spot node running the worker (uncordoned afterwards) |
+| `pod-kill` | The worker Pod is force-deleted with no grace period, so the worker gets no chance to record anything |
+| `controller-restart` | The controller Deployment is restarted while the job runs |
 
-Submit a job long enough to interrupt. One vCPU is requested because a
-two-vCPU `m7i-flex.large` node has less than two CPUs allocatable:
+Each drill waits for a schedulable Spot node, opens its own port forward to the
+API, submits a `spot_preferred` job that allows one Spot interruption, waits
+for five checkpoints, then injects the failure and waits for the job to finish.
+It then reads the job record and lists the job's checkpoints in S3.
 
-```bash
-curl -fsS -X POST http://127.0.0.1:8000/jobs \
-  -H 'content-type: application/json' \
-  -d '{"total_records":100000000,"chunk_size":100000,"required_vcpus":1,"required_memory_gib":1,"execution_policy":"spot_preferred","max_spot_interruptions":1}' \
-  | tee /tmp/cassian-job.json
-JOB_ID=$(jq -r .job_id /tmp/cassian-job.json)
-kubectl --context "$CASSIAN_CONTEXT" -n cassian get jobs,pods -l cassian.io/job-id="$JOB_ID" -o wide -w
-```
-
-When the worker is running on the Spot node and has written a checkpoint,
-drain that node:
-
-```bash
-curl -fsS "http://127.0.0.1:8000/jobs/$JOB_ID" | jq '{status,worker_generation,processed_records,latest_checkpoint_key}'
-kubectl --context "$CASSIAN_CONTEXT" drain NODE --ignore-daemonsets --delete-emptydir-data
-```
-
-Within one controller pass (30 s) a generation-2 Job should start with
-`cassian.io/placement=on_demand` and resume from the last checkpoint:
+The report records the time from the fault to the replacement being requested
+and to it running, chunks processed twice, chunks missing, Spot and On-Demand
+runtime, and the final checksum compared with one computed locally from record
+zero. An interruption drill passes when the job completes with every chunk
+present, exactly one replacement, on On-Demand, resumed from a checkpoint, and
+a matching checksum. The controller-restart drill passes when the job completes
+with no replacement and no recovery counted.
 
 ```bash
-kubectl --context "$CASSIAN_CONTEXT" -n cassian get jobs -l cassian.io/job-id="$JOB_ID" -L cassian.io/generation,cassian.io/placement
-curl -fsS "http://127.0.0.1:8000/jobs/$JOB_ID" | jq '{status,worker_generation,processed_records,spot_interruption_count,recovery_count,attempts}'
+uv run python scripts/drill.py spot-drain
+uv run python scripts/drill.py all
 ```
 
-The drill passes when the job reaches `COMPLETED`, generation 2 started from
-the last checkpoint rather than zero, only one generation was ever active, and
-the final checksum matches a direct computation:
+For the FIS drill, the script tags the worker's instance `cassian-drill=target`.
+The FIS template in the runtime root can interrupt only instances with that
+tag. FIS bills each experiment by the minute.
 
-```bash
-uv run python -c 'from cassian.workloads.processor import WorkloadProcessor; print(WorkloadProcessor().full_checksum(100_000_000))'
-```
-
-For 100,000,000 records the expected checksum is `602890498`.
-
-Uncordon the node afterwards with `kubectl uncordon NODE`.
+To run drills from Jenkins, use **Build with Parameters**, untick
+`RELEASE_ENABLED`, tick `RUN_DRILLS`, and choose `DRILL_SCENARIO`. The build
+archives the reports; commit them to `reports/drills/` to keep them.
 
 ## Tear down
 

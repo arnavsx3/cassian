@@ -17,6 +17,13 @@ pipeline {
             description: 'Non-secret values for the target environment.')
         string(name: 'GITHUB_CREDENTIALS_ID', defaultValue: 'cassian-github',
             description: 'Jenkins username/token credential with repository write access.')
+        booleanParam(name: 'RUN_DRILLS', defaultValue: false,
+            description: 'Run failure drills against the live environment after the other stages.')
+        choice(name: 'DRILL_SCENARIO',
+            choices: ['all', 'spot-interruption', 'spot-drain', 'pod-kill', 'controller-restart'],
+            description: 'Drill to run when RUN_DRILLS is ticked.')
+        string(name: 'DRILL_ENVIRONMENT', defaultValue: '$HOME/Projects/cassian/.cassian-local/environment.json',
+            description: 'Environment file exported from Terraform for the live cluster.')
     }
 
     stages {
@@ -150,6 +157,27 @@ pipeline {
                             sh 'bash ci/promote-release.sh'
                         }
                     }
+                }
+            }
+        }
+        stage('Failure drills') {
+            when {
+                allOf {
+                    expression { params.RUN_DRILLS }
+                    expression { env.RELEASE_ONLY_CHANGE != 'true' }
+                }
+            }
+            steps {
+                sh '''
+                    set -eu
+                    environment_file=$(printf '%s' "$DRILL_ENVIRONMENT" | sed "s|^\\\$HOME|$HOME|")
+                    test -f "$environment_file"
+                    uv run python scripts/drill.py "$DRILL_SCENARIO" --environment "$environment_file"
+                '''
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'reports/drills/*', allowEmptyArchive: true
                 }
             }
         }

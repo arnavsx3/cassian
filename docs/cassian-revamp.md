@@ -30,8 +30,8 @@ before a drill measures it.
 - **Every number has a report.** Recovery times, lost work and cost figures
   appear in the README only if a committed report under `reports/` produced
   them.
-- **Short AWS sessions.** Rebuild, run, record, tear down. Each session gets a
-  short log in `docs/history/` with start and end times and what was destroyed.
+- **Short AWS sessions.** Rebuild, run, record, tear down. Each session gets an
+  entry in `docs/evidence.md` with start and end times and what was destroyed.
 - **Budget first.** Before the first session, set an AWS Budget with an email
   alert, and tag every resource `project=cassian`.
 - **Design choices get an ADR** in `docs/decisions/`.
@@ -54,7 +54,7 @@ Show that the December fixes work on EKS, and turn the drills into one command.
       matched the expected checksum, and Spot and On-Demand runtime.
 - [ ] Add the FIS experiment template and its IAM role to the runtime
       Terraform root.
-- [ ] Add a parameterised Jenkins job `cassian-drills` that runs the suite
+- [ ] Add a `RUN_DRILLS` parameter to the Jenkins pipeline that runs the suite
       against the live environment and archives the reports.
 
 **Done when:** all four scenarios pass on EKS from one Jenkins build and their
