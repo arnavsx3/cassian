@@ -1,10 +1,10 @@
 api:
   image:
     repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    digest: sha256:e6bd285c6b5f83ef7b669e85319d094e19399986cf5c19bca04db6f8c6a0ee79
+    digest: sha256:820fe632bfb4b500db014abfc95046b226e95602b267d2bbd7e0e9516d156257
 controller:
   image:
     repository: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-api
-    digest: sha256:e6bd285c6b5f83ef7b669e85319d094e19399986cf5c19bca04db6f8c6a0ee79
+    digest: sha256:820fe632bfb4b500db014abfc95046b226e95602b267d2bbd7e0e9516d156257
 kubernetes:
-  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:86f5dd60ae220daf4d687cd68a63b2eb76c62e061c22ccec4db9293b36c1e745
+  workerImage: 161012475209.dkr.ecr.us-east-1.amazonaws.com/cassian-worker@sha256:6d175f6b7d91201979aec840524eb52f05cd576add4361e1848db2fb618916cc
