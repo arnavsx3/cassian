@@ -1,0 +1,11 @@
+{
+  "title": "Cassian | Capacity",
+  "uid": "cassian-capacity",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "30s",
+  "panels": [
+    {"id": 1, "title": "Worker runtime by placement", "type": "timeseries", "targets": [{"expr": "cassian_worker_runtime_seconds", "legendFormat": "{{placement}}"}]},
+    {"id": 2, "title": "On-Demand fallbacks", "type": "stat", "targets": [{"expr": "cassian_on_demand_fallbacks", "legendFormat": "fallbacks"}]}
+  ]
+}

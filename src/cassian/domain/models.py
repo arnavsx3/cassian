@@ -46,7 +46,6 @@ class JobAttempt(BaseModel):
     external_id: str | None = None
     checkpoint_key: str | None = None
     failure_reason: str | None = None
-    hourly_rate: float | None = Field(default=None, ge=0)
 
 
 class WorkloadCheckpoint(BaseModel):
@@ -92,7 +91,6 @@ class FleetOverview(BaseModel):
     total_spot_interruptions: int
     active_worker_count: int
     observed_worker_runtime_seconds: float
-    estimated_observed_worker_cost: float
     spot_runtime_seconds: float
     on_demand_runtime_seconds: float
     fallback_count: int
@@ -100,8 +98,6 @@ class FleetOverview(BaseModel):
     checkpoint_age_seconds_p95: float | None = None
     completed_job_duration_seconds_p50: float | None = None
     completed_job_duration_seconds_p95: float | None = None
-    estimated_on_demand_baseline_cost: float
-    estimated_savings: float
 
 
 class JobView(BaseModel):
@@ -121,26 +117,14 @@ class JobView(BaseModel):
     result_checksum: int
     latest_checkpoint_key: str | None = None
     latest_checkpoint_at: datetime | None = None
-    worker_instance_id: str | None
-    worker_instance_type: str | None
-    worker_market_type: str | None
     worker_launch_requested_at: datetime | None = None
     worker_started_at: datetime | None = None
     worker_heartbeat_at: datetime | None = None
-    worker_launch_attempts: int = 0
     worker_generation: int = 0
-    worker_runtime_seconds: float = 0.0
-    estimated_worker_compute_cost: float = 0.0
-    worker_hourly_rate: float | None = None
-    worker_runtime_accounted_generation: int = 0
-    on_demand_hourly_rate: float | None = Field(default=None, ge=0)
     spot_interruption_count: int = 0
     last_spot_interruption_at: datetime | None = None
     last_spot_interruption_action: str | None = None
     attempts: list[JobAttempt] = Field(default_factory=list)
-    placement_strategy: str | None = None
-    placement_source: str | None = None
-    placement_market_type: str | None = None
     failure_reason: str | None = None
     failed_at: datetime | None = None
     storage_version: int = Field(default=0, exclude=True)
@@ -171,9 +155,6 @@ class JobView(BaseModel):
             recovery_count=0,
             checkpoint_count=0,
             result_checksum=0,
-            worker_instance_id=None,
-            worker_instance_type=None,
-            worker_market_type=None,
         )
 
     def next_execution_placement(self) -> ExecutionPlacement:

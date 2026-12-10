@@ -1,6 +1,3 @@
-import json
-from pathlib import Path
-
 from botocore.exceptions import ClientError
 
 from cassian.core.aws import build_dynamodb_client
@@ -11,67 +8,6 @@ from cassian.services.job_repository import (
     JobRepository,
     JobRepositoryConflictError,
 )
-
-
-class FileJobRepository:
-    """Versioned local job-state storage for development and tests."""
-
-    def __init__(self, base_path: Path | None = None) -> None:
-        self.base_path = base_path or Path("/tmp/cassian/jobs")
-        self.base_path.mkdir(parents=True, exist_ok=True)
-
-    def create(self, job: JobView) -> JobView:
-        path = self._path(job.job_id)
-        if path.exists():
-            raise JobAlreadyExistsError(f"Job {job.job_id} already exists")
-
-        return self._write(job, version=1)
-
-    def save(self, job: JobView) -> JobView:
-        current = self.get(job.job_id)
-        if current is None:
-            raise KeyError(f"Unknown job_id: {job.job_id}")
-        if current.storage_version != job.storage_version:
-            raise JobRepositoryConflictError(
-                f"Job {job.job_id} changed from version {job.storage_version} "
-                f"to {current.storage_version}"
-            )
-
-        return self._write(job, version=current.storage_version + 1)
-
-    def get(self, job_id: str) -> JobView | None:
-        path = self._path(job_id)
-        if not path.exists():
-            return None
-
-        envelope = json.loads(path.read_text(encoding="utf-8"))
-        job = JobView.model_validate(envelope["job"])
-        return job.model_copy(update={"storage_version": envelope["version"]})
-
-    def list(self) -> list[JobView]:
-        return [
-            job
-            for path in sorted(self.base_path.glob("*.json"))
-            if (job := self.get(path.stem)) is not None
-        ]
-
-    def _write(self, job: JobView, *, version: int) -> JobView:
-        stored_job = job.model_copy(update={"storage_version": version})
-        envelope = {
-            "version": version,
-            "job": json.loads(stored_job.model_dump_json()),
-        }
-        path = self._path(job.job_id)
-        temporary_path = path.with_suffix(".json.tmp")
-        temporary_path.write_text(
-            json.dumps(envelope, indent=2),
-            encoding="utf-8",
-        )
-        temporary_path.replace(path)
-        return stored_job
-
-    def _path(self, job_id: str) -> Path:
-        return self.base_path / f"{job_id}.json"
 
 
 class DynamoDbJobRepository:
@@ -169,13 +105,8 @@ class DynamoDbJobRepository:
 
 
 def build_job_repository(settings: Settings) -> JobRepository:
-    if settings.job_backend == "filesystem":
-        return FileJobRepository(base_path=settings.job_state_dir)
-
     if not settings.dynamodb_job_table:
-        raise ValueError(
-            "DYNAMODB_JOB_TABLE is required when JOB_BACKEND=dynamodb"
-        )
+        raise ValueError("DYNAMODB_JOB_TABLE is required")
 
     return DynamoDbJobRepository(
         table_name=settings.dynamodb_job_table,

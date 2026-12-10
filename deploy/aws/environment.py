@@ -81,9 +81,6 @@ aws:
   dynamodbJobTable: {quote(data["dynamodb_table"])}
   checkpointBucket: {quote(data["checkpoint_bucket"])}
   checkpointPrefix: {quote(data["checkpoint_prefix"])}
-pricing:
-  spotWorkerHourlyRate: ""
-  onDemandWorkerHourlyRate: ""
 '''
 
 

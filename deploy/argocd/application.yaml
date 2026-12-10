@@ -12,7 +12,6 @@ spec:
     helm:
       releaseName: cassian
       valueFiles:
-        - values-production.yaml
         - values-environment.yaml
         - values-release.yaml
   destination:

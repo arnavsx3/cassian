@@ -80,9 +80,8 @@ pipeline {
                     set -eu
                     helm lint charts/cassian
                     helm template cassian charts/cassian --namespace cassian > /dev/null
-                    helm template cassian charts/cassian --namespace cassian --values charts/cassian/values-production.yaml > /dev/null
-                    helm lint charts/cassian --values charts/cassian/values-production.yaml --values "$HELM_VALUES_FILE"
-                    helm template cassian charts/cassian --namespace cassian --values charts/cassian/values-production.yaml --values "$HELM_VALUES_FILE" > /dev/null
+                    helm lint charts/cassian --values "$HELM_VALUES_FILE"
+                    helm template cassian charts/cassian --namespace cassian --values "$HELM_VALUES_FILE" > /dev/null
                 '''
             }
         }

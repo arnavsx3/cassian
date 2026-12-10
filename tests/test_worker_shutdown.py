@@ -1,15 +1,12 @@
 import asyncio
 
 import pytest
+from fakes import FileJobRepository, InMemoryCheckpointStore
 
-from cassian.infra.job_repositories import FileJobRepository
-from cassian.infra.queueing import InMemoryJobQueue
-from cassian.services.checkpoint_store import (
-    CheckpointReference,
-    InMemoryCheckpointStore,
-)
+from cassian.domain.models import AttemptStatus, JobStatus
+from cassian.services.checkpoint_store import CheckpointReference
 from cassian.services.job_state import AppState
-from cassian.workers.local_worker import LocalWorker
+from cassian.workers.worker import Worker
 
 
 class SignalAfterCheckpointStore:
@@ -35,22 +32,20 @@ async def test_worker_stops_after_durable_checkpoint_on_termination(tmp_path) ->
         checkpoint_store=checkpoint_store,
     )
     job = state.create_job(total_records=100_000, chunk_size=50_000)
-    state.mark_queued(job.job_id)
-    worker = LocalWorker(
-        state=state,
-        job_queue=InMemoryJobQueue(),
-        chunk_delay_seconds=0,
+    job = state.request_worker_launch(job.job_id, max_attempts=3)
+
+    terminated = await Worker(state, chunk_delay_seconds=0).process_job(
+        job.job_id,
+        worker_generation=job.worker_generation,
+        shutdown_event=shutdown_event,
     )
 
-    terminated = await worker.process_job(job.job_id, shutdown_event=shutdown_event)
-
     interrupted_job = state.get_job(job.job_id)
-    assert interrupted_job is not None
-    assert interrupted_job.status == "RUNNING"
+    assert terminated is True
+    assert interrupted_job.status == JobStatus.INTERRUPTING
+    assert interrupted_job.attempts[-1].status == AttemptStatus.INTERRUPTED
     assert interrupted_job.processed_records == 50_000
     assert interrupted_job.last_checkpoint_records == 50_000
-    assert interrupted_job.latest_checkpoint_key is not None
     checkpoint = checkpoint_store.load(interrupted_job.latest_checkpoint_key)
     assert checkpoint is not None
     assert checkpoint.processed_records == 50_000
-    assert terminated is True

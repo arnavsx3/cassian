@@ -7,24 +7,6 @@ router = APIRouter(prefix="/system", tags=["system"])
 
 
 
-@router.get("/checkpoints")
-async def checkpoint_config(request: Request) -> dict[str, str]:
-    settings = request.app.state.settings
-    return {"backend": settings.checkpoint_backend}
-
-
-@router.get("/runtime")
-async def runtime_config(request: Request) -> dict[str, str | bool]:
-    settings = request.app.state.settings
-    return {
-        "job_backend": settings.job_backend,
-        "checkpoint_backend": settings.checkpoint_backend,
-        "embedded_worker_enabled": settings.embedded_worker_enabled,
-        "worker_execution_mode": settings.worker_execution_mode,
-        "aws_enabled": settings.aws_enabled,
-    }
-
-
 # These routes scan job state, a blocking call, so they are plain functions and
 # FastAPI runs them in its threadpool rather than on the event loop.
 @router.get("/overview", response_model=FleetOverview)

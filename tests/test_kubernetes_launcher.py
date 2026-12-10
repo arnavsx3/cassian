@@ -4,6 +4,7 @@ import pytest
 
 from cassian.controller.worker_dispatcher import WorkerDispatcher
 from cassian.core.config import Settings
+from cassian.infra.kubernetes_jobs import KubernetesJobManifestBuilder
 from cassian.infra.kubernetes_launcher import KubernetesJobLauncher
 
 
@@ -154,9 +155,11 @@ def test_launcher_reports_other_delete_errors() -> None:
 
 def test_dispatcher_stops_the_named_job_of_a_generation() -> None:
     client = DeletingClient()
+    settings = Settings()
     WorkerDispatcher(
-        settings=Settings(worker_execution_mode="kubernetes"),
-        kubernetes_job_launcher=KubernetesJobLauncher(client),  # type: ignore[arg-type]
+        settings=settings,
+        manifest_builder=KubernetesJobManifestBuilder(settings),
+        launcher=KubernetesJobLauncher(client),  # type: ignore[arg-type]
     ).stop(job_id="JOB-ABC", worker_generation=2)
 
     assert client.delete_calls == [("cassian-worker-job-abc-2", "cassian", "Background")]

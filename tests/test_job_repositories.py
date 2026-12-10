@@ -1,16 +1,14 @@
 import boto3
 import pytest
 from botocore.stub import Stubber
+from fakes import FileJobRepository
 
 from cassian.domain.models import JobStatus, JobView
-from cassian.infra.job_repositories import (
-    DynamoDbJobRepository,
-    FileJobRepository,
-)
+from cassian.infra.job_repositories import DynamoDbJobRepository
 from cassian.services.job_repository import JobRepositoryConflictError
 
 
-def test_file_repository_rejects_stale_writer(tmp_path) -> None:
+def test_test_repository_rejects_stale_writer_like_dynamodb(tmp_path) -> None:
     repository = FileJobRepository(base_path=tmp_path / "jobs")
     created = repository.create(
         JobView.new(total_records=100_000, chunk_size=10_000)

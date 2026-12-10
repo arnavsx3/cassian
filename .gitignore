@@ -19,5 +19,3 @@ outputs/
 crash.log
 infra/terraform/bootstrap/backend.tf
 
-# Optional local retained-resource adoption mappings.
-infra/terraform/environments/demo/runtime/adoption.tf

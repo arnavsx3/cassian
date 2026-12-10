@@ -28,18 +28,11 @@ def build_fleet_overview(
 ) -> FleetOverview:
     job_list = list(jobs)
     jobs_by_status = {status.value: 0 for status in JobStatus}
-
     for job in job_list:
         jobs_by_status[job.status.value] += 1
 
     total_records = sum(job.total_records for job in job_list)
     processed_records = sum(job.processed_records for job in job_list)
-    active_worker_ids = {
-        job.worker_instance_id
-        for job in job_list
-        if job.status in ACTIVE_STATUSES and job.worker_instance_id is not None
-    }
-
     processed_records_percent = 0.0
     if total_records > 0:
         processed_records_percent = round(
@@ -48,20 +41,22 @@ def build_fleet_overview(
         )
 
     current_time = now or datetime.now(UTC)
+    active_worker_count = 0
     spot_runtime_seconds = 0.0
     on_demand_runtime_seconds = 0.0
-    estimated_on_demand_baseline_cost = 0.0
-    estimated_observed_worker_cost = 0.0
-    has_on_demand_baseline = False
     fallback_count = 0
     checkpoint_ages: list[float] = []
     completed_durations: list[float] = []
 
     for job in job_list:
         had_interrupted_spot_attempt = False
-        observed_cost_from_attempts = 0.0
-        has_priced_attempt = False
         for attempt in job.attempts:
+            if (
+                job.status in ACTIVE_STATUSES
+                and attempt.generation == job.worker_generation
+                and attempt.status == AttemptStatus.RUNNING
+            ):
+                active_worker_count += 1
             if attempt.placement == ExecutionPlacement.ON_DEMAND and had_interrupted_spot_attempt:
                 fallback_count += 1
             if (
@@ -69,34 +64,21 @@ def build_fleet_overview(
                 and attempt.status == AttemptStatus.INTERRUPTED
             ):
                 had_interrupted_spot_attempt = True
-
             if attempt.started_at is None:
                 continue
+
             ended_at = attempt.ended_at or current_time
             runtime_seconds = max(0.0, (ended_at - attempt.started_at).total_seconds())
             if attempt.placement == ExecutionPlacement.SPOT:
                 spot_runtime_seconds += runtime_seconds
             else:
                 on_demand_runtime_seconds += runtime_seconds
-            if attempt.hourly_rate is not None:
-                observed_cost_from_attempts += runtime_seconds / 3600 * attempt.hourly_rate
-                has_priced_attempt = True
-            if job.on_demand_hourly_rate is not None:
-                has_on_demand_baseline = True
-                estimated_on_demand_baseline_cost += (
-                    runtime_seconds / 3600 * job.on_demand_hourly_rate
-                )
-
-        estimated_observed_worker_cost += (
-            observed_cost_from_attempts
-            if has_priced_attempt
-            else job.estimated_worker_compute_cost
-        )
 
         if job.latest_checkpoint_at is not None and job.status in ACTIVE_STATUSES:
             checkpoint_ages.append(
                 max(0.0, (current_time - job.latest_checkpoint_at).total_seconds())
             )
+
         if job.status == JobStatus.COMPLETED and job.attempts:
             started_at = min(attempt.requested_at for attempt in job.attempts)
             ended_at = max(
@@ -118,12 +100,10 @@ def build_fleet_overview(
         total_checkpoints=sum(job.checkpoint_count for job in job_list),
         total_recoveries=sum(job.recovery_count for job in job_list),
         total_spot_interruptions=sum(job.spot_interruption_count for job in job_list),
-        active_worker_count=len(active_worker_ids),
+        active_worker_count=active_worker_count,
         observed_worker_runtime_seconds=round(
-            sum(job.worker_runtime_seconds for job in job_list),
-            3,
+            spot_runtime_seconds + on_demand_runtime_seconds, 3
         ),
-        estimated_observed_worker_cost=round(estimated_observed_worker_cost, 6),
         spot_runtime_seconds=round(spot_runtime_seconds, 3),
         on_demand_runtime_seconds=round(on_demand_runtime_seconds, 3),
         fallback_count=fallback_count,
@@ -134,15 +114,6 @@ def build_fleet_overview(
         checkpoint_age_seconds_p95=_quantile(checkpoint_ages, 0.95),
         completed_job_duration_seconds_p50=_quantile(completed_durations, 0.5),
         completed_job_duration_seconds_p95=_quantile(completed_durations, 0.95),
-        estimated_on_demand_baseline_cost=round(estimated_on_demand_baseline_cost, 6),
-        estimated_savings=round(
-            (
-                estimated_on_demand_baseline_cost - estimated_observed_worker_cost
-                if has_on_demand_baseline
-                else 0.0
-            ),
-            6,
-        ),
     )
 
 

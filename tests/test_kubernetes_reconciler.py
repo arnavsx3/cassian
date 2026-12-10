@@ -2,10 +2,10 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
+from fakes import FileJobRepository, InMemoryCheckpointStore
 
 from cassian.controller.job_controller import JobController
 from cassian.controller.kubernetes_reconciler import KubernetesReconciler
-from cassian.controller.worker_dispatcher import WorkerLaunchResult
 from cassian.domain.models import (
     AttemptStatus,
     ExecutionPlacement,
@@ -13,12 +13,10 @@ from cassian.domain.models import (
     JobStatus,
     JobView,
 )
-from cassian.infra.job_repositories import FileJobRepository
 from cassian.infra.kubernetes_status import (
     KubernetesJobObservation,
     KubernetesJobState,
 )
-from cassian.infra.queueing import InMemoryJobQueue
 from cassian.services.job_state import AppState
 
 
@@ -132,14 +130,9 @@ class StubDispatcher:
         self.launches: list[tuple[int, ExecutionPlacement]] = []
         self.stopped: list[int] = []
 
-    def select_placement(self, *, job: JobView) -> ExecutionPlacement:
-        return job.next_execution_placement()
-
-    def dispatch(self, *, job, worker_generation, placement) -> WorkerLaunchResult:
+    def dispatch(self, *, job, worker_generation, placement) -> str:
         self.launches.append((worker_generation, placement))
-        return WorkerLaunchResult(
-            external_id=f"job-{worker_generation}/uid", placement=placement
-        )
+        return f"job-{worker_generation}/uid"
 
     def stop(self, *, job_id: str, worker_generation: int) -> None:
         self.stopped.append(worker_generation)
@@ -154,13 +147,11 @@ class StubInspector:
 
 
 def launched_spot_job(tmp_path, *, max_spot_interruptions: int = 2):
-    state = AppState(job_repository=FileJobRepository(tmp_path))
+    state = AppState(FileJobRepository(tmp_path), InMemoryCheckpointStore())
     dispatcher = StubDispatcher()
     controller = JobController(
         state=state,
-        job_queue=InMemoryJobQueue(),
         worker_dispatcher=dispatcher,
-        enqueue_jobs=False,
         max_worker_launch_attempts=3,
     )
     job = state.create_job(

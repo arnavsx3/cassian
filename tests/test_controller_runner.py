@@ -1,10 +1,13 @@
 import pytest
+from fakes import (
+    FakeKubernetesBatchClient,
+    FileCheckpointStore,
+    FileJobRepository,
+    kubernetes_settings,
+)
 
 from cassian.controller import runner
-from cassian.core.config import Settings
 from cassian.domain.models import JobStatus
-from cassian.infra.checkpoints import FileCheckpointStore
-from cassian.infra.job_repositories import FileJobRepository
 from cassian.runtime import build_runtime
 
 
@@ -17,22 +20,15 @@ async def test_controller_restart_leaves_running_jobs_untouched(
     tmp_path, monkeypatch
 ) -> None:
     monkeypatch.setattr(
-        "cassian.runtime.build_in_cluster_kubernetes_client", lambda: object()
-    )
-    monkeypatch.setattr(
         runner, "build_in_cluster_kubernetes_client", lambda: object()
     )
     monkeypatch.setattr(runner, "build_in_cluster_pod_client", lambda: object())
-    settings = Settings(
-        worker_execution_mode="kubernetes",
-        job_backend="filesystem",
-        checkpoint_backend="filesystem",
-    )
     repository = FileJobRepository(base_path=tmp_path / "jobs")
     runtime = build_runtime(
-        settings=settings,
+        settings=kubernetes_settings(),
         job_repository=repository,
         checkpoint_store=FileCheckpointStore(tmp_path / "checkpoints"),
+        kubernetes_client=FakeKubernetesBatchClient(),
     )
     state = runtime.job_state
     job = state.create_job(total_records=1_000, chunk_size=100)

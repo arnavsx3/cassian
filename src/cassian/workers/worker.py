@@ -1,11 +1,9 @@
 import asyncio
-import contextlib
 import logging
 from collections.abc import Callable
 from typing import TypeVar
 
 from cassian.domain.models import JobStatus
-from cassian.infra.queueing import JobQueue
 from cassian.services.checkpoint_store import CheckpointConflictError
 from cassian.services.job_repository import JobRepositoryConflictError
 from cassian.services.job_state import AppState, WorkerFencedError
@@ -21,36 +19,18 @@ T = TypeVar("T")
 MAX_CONFLICT_RETRIES = 5
 
 
-class LocalWorker:
-    def __init__(
-        self,
-        state: AppState,
-        job_queue: JobQueue,
-        chunk_delay_seconds: float = 0.05,
-        poll_interval_seconds: float = 1.0,
-    ) -> None:
+class Worker:
+    """Processes one attempt of one job, checkpointing after every chunk."""
+
+    def __init__(self, state: AppState, chunk_delay_seconds: float = 0.05) -> None:
         self.state = state
-        self.job_queue = job_queue
         self.chunk_delay_seconds = chunk_delay_seconds
-        self.poll_interval_seconds = poll_interval_seconds
-        self._task: asyncio.Task[None] | None = None
-        self._stop_event = asyncio.Event()
-
-    def start(self) -> None:
-        self._task = asyncio.create_task(self.run(), name="cassian-local-worker")
-
-    async def stop(self) -> None:
-        self._stop_event.set()
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
 
     async def process_job(
         self,
         job_id: str,
         *,
-        worker_generation: int | None = None,
+        worker_generation: int,
         shutdown_event: asyncio.Event | None = None,
     ) -> bool:
         """Process a job and report whether a termination signal stopped it."""
@@ -113,10 +93,8 @@ class LocalWorker:
         self,
         job_id: str,
         *,
-        worker_generation: int | None,
+        worker_generation: int,
     ) -> None:
-        if worker_generation is None:
-            return
         try:
             self._retry_on_conflict(
                 job_id,
@@ -142,18 +120,3 @@ class LocalWorker:
                     job_id,
                 )
         raise AssertionError("unreachable")
-
-    async def run(self) -> None:
-        while not self._stop_event.is_set():
-            try:
-                message = await asyncio.wait_for(
-                    self.job_queue.receive(),
-                    timeout=self.poll_interval_seconds,
-                )
-            except TimeoutError:
-                continue
-
-            if message is None:
-                continue
-
-            await self.process_job(message.job_id)

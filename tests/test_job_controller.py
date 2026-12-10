@@ -2,26 +2,34 @@ import asyncio
 import time
 
 import pytest
+from fakes import FileJobRepository, InMemoryCheckpointStore
 
 from cassian.controller.job_controller import JobController
 from cassian.domain.models import AttemptStatus, JobStatus
-from cassian.infra.job_repositories import FileJobRepository
-from cassian.infra.queueing import InMemoryJobQueue
 from cassian.services.job_state import AppState, WorkerFencedError
 
 
+class StubDispatcher:
+    def __init__(self) -> None:
+        self.stopped: list[int] = []
+
+    def dispatch(self, *, job, worker_generation, placement) -> str:
+        return f"job-{worker_generation}/uid"
+
+    def stop(self, *, job_id: str, worker_generation: int) -> None:
+        self.stopped.append(worker_generation)
+
+
 def test_abandonment_fences_an_existing_worker_without_a_termination_hook(tmp_path):
-    state = AppState(job_repository=FileJobRepository(tmp_path))
+    state = AppState(FileJobRepository(tmp_path), InMemoryCheckpointStore())
     job = state.create_job(total_records=100_000, chunk_size=50_000)
     job = state.request_worker_launch(job.job_id, max_attempts=3)
     state.attach_worker_launch(
         job.job_id,
         worker_generation=job.worker_generation,
-        instance_id="cassian-worker/uid",
-        instance_type="kubernetes-job",
-        market_type="spot",
+        external_id="cassian-worker/uid",
     )
-    controller = JobController(state=state, job_queue=InMemoryJobQueue())
+    controller = JobController(state=state, worker_dispatcher=StubDispatcher())
 
     abandoned = controller.abandon_job(job.job_id, reason="Operator stopped this work")
 
@@ -42,8 +50,8 @@ class SlowRepository(FileJobRepository):
 
 @pytest.mark.asyncio
 async def test_job_submission_does_not_block_the_event_loop(tmp_path) -> None:
-    state = AppState(job_repository=SlowRepository(tmp_path))
-    controller = JobController(state=state, job_queue=InMemoryJobQueue())
+    state = AppState(SlowRepository(tmp_path), InMemoryCheckpointStore())
+    controller = JobController(state=state, worker_dispatcher=StubDispatcher())
     ticks = 0
 
     async def tick() -> None:
@@ -61,5 +69,5 @@ async def test_job_submission_does_not_block_the_event_loop(tmp_path) -> None:
     )
     ticker.cancel()
 
-    assert job.status == JobStatus.QUEUED
+    assert job.attempts[0].external_id == "job-1/uid"
     assert ticks >= 5

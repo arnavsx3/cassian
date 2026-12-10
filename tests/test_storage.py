@@ -7,7 +7,7 @@ from botocore.response import StreamingBody
 from botocore.stub import Stubber
 
 from cassian.domain.models import WorkloadCheckpoint
-from cassian.infra.checkpoints import FileCheckpointStore, S3CheckpointStore
+from cassian.infra.checkpoints import S3CheckpointStore
 from cassian.services.checkpoint_store import CheckpointConflictError
 
 
@@ -61,8 +61,9 @@ def test_s3_checkpoint_store_round_trip() -> None:
     assert loaded == checkpoint
 
 
-def test_file_checkpoint_save_is_idempotent_but_immutable(tmp_path) -> None:
-    store = FileCheckpointStore(base_path=tmp_path / "checkpoints")
+def test_s3_checkpoint_retry_is_idempotent_but_immutable() -> None:
+    client = boto3.client("s3", region_name="ap-south-1")
+    store = S3CheckpointStore(bucket="cassian-checkpoints", prefix="", client=client)
     checkpoint = WorkloadCheckpoint(
         job_id="JOB-TEST1234",
         generation=2,
@@ -71,15 +72,26 @@ def test_file_checkpoint_save_is_idempotent_but_immutable(tmp_path) -> None:
         result_checksum=123456,
         created_at=datetime(2026, 10, 9, 12, 0, tzinfo=UTC),
     )
-
-    first_reference = store.save(checkpoint)
-    retry_reference = store.save(
-        checkpoint.model_copy(
-            update={"created_at": checkpoint.created_at + timedelta(seconds=1)}
-        )
+    stored = checkpoint.model_dump_json(indent=2).encode("utf-8")
+    key = "jobs/JOB-TEST1234/generations/2/checkpoints/00000003.json"
+    retry = checkpoint.model_copy(
+        update={"created_at": checkpoint.created_at + timedelta(seconds=1)}
     )
 
-    assert retry_reference == first_reference
+    with Stubber(client) as stubber:
+        for _ in range(2):
+            stubber.add_client_error(
+                "put_object",
+                service_error_code="PreconditionFailed",
+                http_status_code=412,
+            )
+            stubber.add_response(
+                "get_object",
+                {"Body": StreamingBody(BytesIO(stored), len(stored))},
+                {"Bucket": "cassian-checkpoints", "Key": key},
+            )
+        reference = store.save(retry)
+        with pytest.raises(CheckpointConflictError):
+            store.save(checkpoint.model_copy(update={"result_checksum": 999}))
 
-    with pytest.raises(CheckpointConflictError):
-        store.save(checkpoint.model_copy(update={"result_checksum": 999}))
+    assert reference.key == key

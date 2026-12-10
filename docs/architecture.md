@@ -1,152 +1,157 @@
-# System architecture
+# Architecture
 
-## Goal
-
-Cassian is a batch execution platform built around a simple policy: start cheaply
-on Spot, recover safely from interruption, and escalate to On-Demand after a
-configured number of interrupted attempts.
-
-The control plane owns orchestration. Workers own workload execution and durable
-checkpoint creation. Infrastructure adapters keep AWS and Kubernetes details out
-of the domain model.
+Cassian runs long batch jobs on EC2 Spot capacity without losing work. It
+starts each job on Spot, checkpoints progress after every chunk, and when a
+Spot node is taken away it relaunches the job from its last checkpoint. After
+a configured number of Spot interruptions, the next attempt runs on
+On-Demand capacity.
 
 ## Components
 
-### FastAPI control plane
+| Component | Runs as | Responsibility |
+| --- | --- | --- |
+| API | FastAPI Deployment | Accepts jobs, creates the job record, launches the first worker, reports status and Prometheus metrics |
+| Controller | Single-replica Deployment | Watches each job's Kubernetes Job and Pods, and replaces attempts that failed, were disrupted, hung or never started |
+| Worker | One Kubernetes Job per attempt | Processes chunks, writes a checkpoint after each one, heartbeats, and stops cleanly on SIGTERM |
+| DynamoDB | `cassian-jobs` table | The authoritative job record: status, active generation, attempt history, counters, latest checkpoint key |
+| S3 | Checkpoint bucket | Immutable checkpoint objects, one per generation and sequence |
 
-The API validates job submissions, creates the initial DynamoDB record, returns
-job status, and exposes Prometheus metrics. A reconciler in the separate
-controller deployment observes incomplete attempts and creates replacement
-Kubernetes Jobs. Exactly one controller runs at a time; the chart rejects more
-than one replica and rolls the controller out with `Recreate` (see
-[ADR 0004](decisions/0004-single-active-controller.md)).
+The API and controller share one image, which includes the Kubernetes client.
+The worker image does not; workers only talk to DynamoDB and S3.
 
-The API never performs batch work in-process in production.
-Its container includes the Kubernetes client; the separate worker image does
-not, because workers only use DynamoDB and S3 through their IRSA role.
+Exactly one controller runs at a time. The chart rejects more than one replica
+and rolls the controller out with `Recreate`
+([ADR 0004](decisions/0004-single-active-controller.md)).
 
-### DynamoDB job repository
+## Placement
 
-DynamoDB is the authoritative store for:
+A job uses one of two policies:
 
-- job policy and lifecycle status;
-- active generation and attempt history;
-- placement and interruption counters;
-- checkpoint metadata, not checkpoint payloads;
-- failure and recovery timestamps; and
-- runtime and estimated-cost accounting inputs.
+| Policy | Behaviour |
+| --- | --- |
+| `spot_preferred` | Runs on Spot until `max_spot_interruptions` is reached, then on On-Demand |
+| `on_demand_only` | Runs every attempt on On-Demand |
 
-State mutations use conditional writes. A worker update is accepted only when its
-generation matches the job's active generation.
+Placement uses node selectors and a taint. Spot workers carry a toleration for
+`cassian.io/spot=true:NoSchedule` and select `cassian.io/capacity=spot`;
+On-Demand workers select `cassian.io/capacity=on-demand`. The API, controller,
+Prometheus and Grafana run on On-Demand nodes.
 
-### S3 checkpoint store
+## Generations and fencing
 
-S3 stores only the workload state required to resume execution. Checkpoints are
-immutable by generation and sequence, for example:
+Every attempt has a generation number. The first attempt is generation 1, and
+each replacement increments it before the new Kubernetes Job is created. The
+Job name contains the job ID and generation, so creating the same attempt twice
+is idempotent.
 
-```text
-s3://<bucket>/cassian/checkpoints/jobs/<job-id>/generations/<generation>/checkpoints/<sequence>.json
-```
+Two checks protect the job record:
 
-The job record points to the latest accepted checkpoint. DynamoDB, not an S3
-object listing, determines the current job status.
+- **Generation fencing.** A worker's update is accepted only if its generation
+  is the job's active generation. A worker that has been replaced cannot change
+  the job, even if it is still running.
+- **Versioned writes.** DynamoDB writes are conditional on the record's version,
+  so a writer that read stale state is rejected. A worker that loses this race
+  re-reads the record and retries, up to five times.
 
-### Kubernetes Jobs
+## Checkpoints
 
-Every attempt is a separate Kubernetes Job. The scheduler selects a node group
-through node selectors, labels, taints, and tolerations:
+A checkpoint holds the job ID, generation, sequence number, records processed
+and a running checksum. Its S3 key is derived from the generation and sequence,
+and the object is written with `If-None-Match: *`, so it can never be
+overwritten with different content. Writing an identical checkpoint again is
+accepted, which makes retries safe.
 
-- Spot attempts run only on the Spot worker node group.
-- fallback and `on_demand_only` attempts run on the On-Demand node group.
-- the API, Prometheus, Grafana, and platform controllers run On-Demand.
+The worker writes the checkpoint to S3 first and then records its key in
+DynamoDB. A replacement loads the checkpoint named in the job record, checks it
+against the record, and continues from there.
 
-Job names include the Cassian job ID and generation so reconciliation is
-idempotent and inspectable.
+On SIGTERM the worker finishes its current chunk, records the interruption, and
+exits with code 143 so Kubernetes marks the attempt as failed rather than
+complete.
 
-The control plane builds these manifests deterministically before talking to the
-Kubernetes API. Each manifest uses the dedicated worker IRSA service account,
-does not mount a Kubernetes API token, sets `restartPolicy: Never` and
-`backoffLimit: 0`, and grants enough termination time for checkpoint shutdown.
-Spot and On-Demand scheduling labels/tolerations are configuration rather than
-hard-coded cluster assumptions.
+## Job lifecycle
 
-The Job launcher treats a name conflict as successful only after checking the
-existing Job's Cassian identity labels. This makes a repeated control-plane
-request idempotent without silently adopting another workload's Job.
+| Transition | Trigger |
+| --- | --- |
+| `SUBMITTING -> QUEUED` | Submission accepted |
+| `SUBMITTING/QUEUED -> SUBMISSION_FAILED` | The first Kubernetes Job could not be created; the API returns 503 |
+| `QUEUED -> RUNNING` | The worker starts with no prior progress |
+| `RUNNING/RECOVERING -> INTERRUPTING` | The worker or controller records an interruption |
+| Any active state `-> RECOVERING` | The controller launches a replacement |
+| `RUNNING/RECOVERING -> COMPLETED` | The final checkpoint and record are written |
+| `RECOVERING -> FAILED` | The launch budget is spent |
+| Any state except `COMPLETED` `-> ABANDONED` | An operator calls `POST /jobs/{id}/abandon` |
 
-The reconciler consumes a read-only Job and Pod status adapter. A failed Job's
-own reason, such as `BackoffLimitExceeded`, does not say why its Pod stopped, so
-the adapter also reads the attempt's Pods. A `DisruptionTarget` condition, a
-Pod reason such as `Evicted` or `NodeShutdown`, the worker's SIGTERM exit code
-143, or a Pod that was deleted marks the attempt as disrupted rather than
-failed. A disrupted Spot attempt counts towards the Spot interruption limit
-whether or not the worker managed to record its SIGTERM; a SIGTERM seen by both
-the worker and the reconciler is counted once. Worker pods do not receive
-Kubernetes API tokens.
+Each attempt also has its own status: `pending`, `running`, `interrupted`,
+`succeeded`, `failed` or `cancelled`.
 
-When Kubernetes execution mode is selected, the control plane chooses placement
-directly from the job's operational policy, records the generation-scoped
-attempt, launches the Job, and stores its name/UID as the external identity.
+## Recovery
 
-### Worker
+The controller lists the job records every 30 seconds and inspects the
+Kubernetes Job and Pods of each active attempt.
 
-The worker receives a job ID and generation, loads the job record and latest
-checkpoint, processes bounded units of work, writes checkpoints, and reports
-heartbeats and terminal state. Each completed chunk publishes a checkpoint.
-On SIGTERM, it stops starting new work, preserves the latest completed checkpoint,
-records the interruption, and exits non-zero within the termination grace period.
+| What the controller sees | Action |
+| --- | --- |
+| The Job is missing | Replace the attempt as failed |
+| The Job failed and its Pod was disrupted | Replace the attempt as interrupted |
+| The Job failed for any other reason | Replace the attempt as failed |
+| The Job succeeded but the record is not `COMPLETED` | Replace the attempt as failed |
+| The Pod is running but has not heartbeated for 90 s | Replace the attempt and delete the old Job |
+| The Pod has not started running 600 s after launch | Replace the attempt and delete the old Job |
 
-Generation fencing remains authoritative even if an old worker survives long
-enough to issue another update.
+A Pod counts as **disrupted** when it has a `DisruptionTarget` condition, a Pod
+reason such as `Evicted` or `NodeShutdown`, the worker's exit code 143, or when
+it was deleted. A disrupted Spot attempt increases the job's Spot interruption
+count, whether or not the worker managed to record the SIGTERM itself. An
+interruption seen by both the worker and the controller is counted once.
 
-### Node termination handling
+The **launch budget** (`MAX_WORKER_LAUNCH_ATTEMPTS`, default 3) limits attempts
+that end in failure, including On-Demand disruptions. Spot interruptions do not
+spend it, because `max_spot_interruptions` already limits them. A job therefore
+makes at most `max_spot_interruptions + MAX_WORKER_LAUNCH_ATTEMPTS` launches.
 
-EKS managed node groups react to Spot interruption notices and drain the node.
-Kubernetes sends SIGTERM to the worker pod. The worker preserves its completed
-checkpoint progress and exits; the reconciler then observes the incomplete attempt and creates the next
-generation. AWS Node Termination Handler is not installed for this managed-node
-group deployment.
+The controller changes nothing at startup. Workers keep running while it
+restarts, and its next pass picks up from the job records.
 
-### Observability
+## Observability
 
-The API exposes low-cardinality Prometheus metrics at `/system/metrics`, derived
-from persisted job state and never labelled with job IDs. The Helm API Service is
-discoverable through annotations or a ServiceMonitor. The demo uses a
-ServiceMonitor with annotation-based scraping disabled. Grafana has three dashboards:
+The API serves Prometheus metrics at `/system/metrics`. Metrics are aggregated
+across all jobs and never labelled by job ID. Each scrape scans the job table;
+scrapes within `METRICS_CACHE_SECONDS` (default 15) reuse the last scan.
 
-- Reliability: running/queued/failed jobs, checkpoints, recovery success ratio,
-  and p50/p95 completed-job duration.
-- Recovery: interruptions, recovery attempts/successes, and p95 checkpoint age.
-- Cost: Spot and On-Demand runtime, estimated On-Demand baseline, estimated
-  savings, and fallback count.
+| Metric | Meaning |
+| --- | --- |
+| `cassian_jobs_by_status` | Jobs in each lifecycle status |
+| `cassian_processed_records`, `cassian_checkpoints` | Work done and checkpoints written |
+| `cassian_spot_interruptions`, `cassian_recoveries`, `cassian_recovery_successes` | Interruptions, replacements, and completed jobs that needed one |
+| `cassian_on_demand_fallbacks` | On-Demand attempts that followed a Spot interruption |
+| `cassian_worker_runtime_seconds{placement}` | Measured worker runtime on Spot and On-Demand |
+| `cassian_checkpoint_age_seconds_p95` | How stale the newest checkpoints of active jobs are |
+| `cassian_completed_job_duration_seconds{quantile}` | p50 and p95 completed-job duration |
 
-Job IDs belong in logs and traces, not metric labels.
+Grafana loads three dashboards from the chart: Reliability, Recovery and
+Capacity.
 
-## Security boundaries
+## Security
 
-- Jenkins uses its agent's configured AWS identity to publish images to ECR;
-  Argo CD applies the release chart inside the cluster.
-- Pods access DynamoDB or S3 through separate least-privilege IRSA roles.
-- No AWS credentials are committed to the repository, images, or Helm values.
-- The API service account can mutate only Cassian Jobs in its namespace.
-- The reconciler has the same namespace-scoped Job permission and can also
-  get and list Pods in its namespace; the worker service account is
-  deliberately excluded from Kubernetes RBAC.
-- Worker containers run without Kubernetes API write access.
-- Helm exposes the worker's IRSA annotation, Spot/On-Demand node selectors,
-  Spot tolerations, and checkpoint termination grace period as deployment values.
+- Each Pod uses its own IRSA role. The worker can read and write job records
+  and checkpoints; the API and controller can read checkpoints but not write
+  them. No AWS keys exist in the repository, images or Helm values.
+- The API and controller can create, read and delete Jobs in the `cassian`
+  namespace. Only the controller can read Pods. The worker has no Kubernetes
+  API access and does not mount a service-account token.
+- All containers run as non-root with a read-only root filesystem, no
+  privilege escalation and all capabilities dropped.
+- The EKS public endpoint accepts only the operator's CIDRs. There is no public
+  ingress or load balancer; access is through port forwards.
 
-## Deployment flow
+## Delivery
 
-Terraform provisions the AWS network, EKS cluster/capacity/add-ons, IAM/IRSA,
-logs, S3 checkpoints, DynamoDB, and ECR. Separate backend, foundation, and
-runtime states preserve durable resources during ordinary cluster shutdown.
-Its validated outputs supply Helm environment values and cluster bootstrap.
-Terraform does not own Helm releases or generation-scoped worker Jobs. See
-[Terraform operations](terraform.md) and [ADR 0003](decisions/0003-terraform-ownership-and-state.md).
+Terraform provisions AWS in three roots with separate state: `bootstrap` (the
+state bucket), `foundation` (DynamoDB, S3, ECR) and `runtime` (VPC, EKS, node
+groups, IAM) ([ADR 0003](decisions/0003-terraform-ownership-and-state.md)).
 
-Jenkins runs tests, linting, and Helm validation, builds API and worker images,
-scans both with Trivy, and pushes them to ECR. It publishes a tested chart and
-exact image digests to `deploy/release/` on `main`. Argo CD renders that Helm chart
-and syncs it to EKS. Infrastructure provisioning remains separate from delivery.
-See [Delivery pipeline](delivery.md) for setup and stage details.
+Jenkins runs lint, tests, Terraform validation and Helm validation, then builds
+both images, scans them with Trivy, pushes them to ECR, and commits the tested
+chart and image digests to `deploy/release/` on `main`. Argo CD watches that
+path and syncs it to the cluster. See [Operations](operations.md).

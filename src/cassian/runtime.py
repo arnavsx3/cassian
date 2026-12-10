@@ -7,93 +7,58 @@ from cassian.infra.checkpoints import build_checkpoint_store
 from cassian.infra.job_repositories import build_job_repository
 from cassian.infra.kubernetes_jobs import KubernetesJobManifestBuilder
 from cassian.infra.kubernetes_launcher import (
+    KubernetesBatchClient,
     KubernetesJobLauncher,
     build_in_cluster_kubernetes_client,
 )
-from cassian.infra.queueing import InMemoryJobQueue, JobQueue
 from cassian.services.checkpoint_store import CheckpointStore
 from cassian.services.job_repository import JobRepository
 from cassian.services.job_state import AppState
-from cassian.workers.local_worker import LocalWorker
+from cassian.workers.worker import Worker
 
 
 @dataclass(slots=True)
 class AppRuntime:
     settings: Settings
-    job_repository: JobRepository
-    checkpoint_store: CheckpointStore
-    job_queue: JobQueue
     job_state: AppState
     job_controller: JobController
-    worker: LocalWorker
 
 
 @dataclass(slots=True)
 class WorkerRuntime:
     settings: Settings
-    job_repository: JobRepository
-    checkpoint_store: CheckpointStore
     job_state: AppState
-    worker: LocalWorker
-
+    worker: Worker
 
 
 def build_runtime(
     settings: Settings | None = None,
     job_repository: JobRepository | None = None,
     checkpoint_store: CheckpointStore | None = None,
-    job_queue: JobQueue | None = None,
+    kubernetes_client: KubernetesBatchClient | None = None,
 ) -> AppRuntime:
+    """Build the API and controller runtime; tests inject their own adapters."""
     settings = settings or get_settings()
-    job_repository = job_repository or build_job_repository(settings)
-    checkpoint_store = checkpoint_store or build_checkpoint_store(settings)
-    job_queue = job_queue or InMemoryJobQueue()
-
     job_state = AppState(
-        job_repository=job_repository,
-        checkpoint_store=checkpoint_store,
-    )
-
-    kubernetes_job_launcher = (
-        KubernetesJobLauncher(build_in_cluster_kubernetes_client())
-        if settings.worker_execution_mode == "kubernetes"
-        else None
+        job_repository=job_repository or build_job_repository(settings),
+        checkpoint_store=checkpoint_store or build_checkpoint_store(settings),
     )
     worker_dispatcher = WorkerDispatcher(
         settings=settings,
-        kubernetes_manifest_builder=(
-            KubernetesJobManifestBuilder(settings)
-            if settings.worker_execution_mode == "kubernetes"
-            else None
+        manifest_builder=KubernetesJobManifestBuilder(settings),
+        launcher=KubernetesJobLauncher(
+            kubernetes_client or build_in_cluster_kubernetes_client()
         ),
-        kubernetes_job_launcher=kubernetes_job_launcher,
     )
-
     job_controller = JobController(
         state=job_state,
-        job_queue=job_queue,
         worker_dispatcher=worker_dispatcher,
-        enqueue_jobs=settings.worker_execution_mode == "local",
         max_worker_launch_attempts=settings.max_worker_launch_attempts,
-        spot_worker_hourly_rate=settings.spot_worker_hourly_rate,
-        on_demand_worker_hourly_rate=settings.on_demand_worker_hourly_rate,
     )
-
-    worker = LocalWorker(
-        state=job_state,
-        job_queue=job_queue,
-        chunk_delay_seconds=settings.worker_chunk_delay_seconds,
-        poll_interval_seconds=settings.worker_poll_interval_seconds,
-    )
-
     return AppRuntime(
         settings=settings,
-        job_repository=job_repository,
-        checkpoint_store=checkpoint_store,
-        job_queue=job_queue,
         job_state=job_state,
         job_controller=job_controller,
-        worker=worker,
     )
 
 
@@ -102,26 +67,14 @@ def build_worker_runtime(
     job_repository: JobRepository | None = None,
     checkpoint_store: CheckpointStore | None = None,
 ) -> WorkerRuntime:
-    """Build a standalone worker without API, controller, or queue dependencies."""
-
+    """Build a standalone worker without API or controller dependencies."""
     settings = settings or get_settings()
-    job_repository = job_repository or build_job_repository(settings)
-    checkpoint_store = checkpoint_store or build_checkpoint_store(settings)
     job_state = AppState(
-        job_repository=job_repository,
-        checkpoint_store=checkpoint_store,
+        job_repository=job_repository or build_job_repository(settings),
+        checkpoint_store=checkpoint_store or build_checkpoint_store(settings),
     )
-    worker = LocalWorker(
+    worker = Worker(
         state=job_state,
-        job_queue=InMemoryJobQueue(),
         chunk_delay_seconds=settings.worker_chunk_delay_seconds,
-        poll_interval_seconds=settings.worker_poll_interval_seconds,
     )
-
-    return WorkerRuntime(
-        settings=settings,
-        job_repository=job_repository,
-        checkpoint_store=checkpoint_store,
-        job_state=job_state,
-        worker=worker,
-    )
+    return WorkerRuntime(settings=settings, job_state=job_state, worker=worker)

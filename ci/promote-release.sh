@@ -48,11 +48,9 @@ EOF
 printf '%s\n' "$SOURCE_COMMIT" > "$release_dir/deploy/release/SOURCE_COMMIT"
 
 helm lint "$chart_dir" \
-    --values "$chart_dir/values-production.yaml" \
     --values "$chart_dir/values-environment.yaml" \
     --values "$chart_dir/values-release.yaml"
 helm template cassian "$chart_dir" --namespace cassian \
-    --values "$chart_dir/values-production.yaml" \
     --values "$chart_dir/values-environment.yaml" \
     --values "$chart_dir/values-release.yaml" > /dev/null
 

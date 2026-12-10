@@ -80,16 +80,6 @@ class CassianPrometheusMetrics:
             ["quantile"],
             registry=self.registry,
         )
-        self.on_demand_baseline_cost = Gauge(
-            "cassian_estimated_on_demand_baseline_cost",
-            "Estimated cost at configured On-Demand rates.",
-            registry=self.registry,
-        )
-        self.estimated_savings = Gauge(
-            "cassian_estimated_savings",
-            "Estimated savings versus configured On-Demand rates.",
-            registry=self.registry,
-        )
 
     def render_cached(
         self, load_jobs: Callable[[], Iterable[JobView]]
@@ -132,6 +122,4 @@ class CassianPrometheusMetrics:
         self.completed_duration.labels(quantile="0.95").set(
             overview.completed_job_duration_seconds_p95 or 0
         )
-        self.on_demand_baseline_cost.set(overview.estimated_on_demand_baseline_cost)
-        self.estimated_savings.set(overview.estimated_savings)
         return generate_latest(self.registry), CONTENT_TYPE_LATEST

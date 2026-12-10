@@ -1,12 +1,10 @@
 import pytest
+from fakes import FileCheckpointStore, FileJobRepository
 
 from cassian.domain.models import JobStatus
-from cassian.infra.checkpoints import FileCheckpointStore
-from cassian.infra.job_repositories import FileJobRepository
-from cassian.infra.queueing import InMemoryJobQueue
 from cassian.services.job_repository import JobRepositoryConflictError
 from cassian.services.job_state import AppState
-from cassian.workers.local_worker import MAX_CONFLICT_RETRIES, LocalWorker
+from cassian.workers.worker import MAX_CONFLICT_RETRIES, Worker
 from cassian.workloads.processor import WorkloadProcessor
 
 
@@ -42,9 +40,7 @@ async def test_worker_retries_a_concurrent_write_without_losing_progress(
     # an advance. Conflicts hit both kinds of write.
     repository.interleave_saves = {3, 4, 6}
 
-    worker = LocalWorker(
-        state=state, job_queue=InMemoryJobQueue(), chunk_delay_seconds=0
-    )
+    worker = Worker(state=state, chunk_delay_seconds=0)
     terminated = await worker.process_job(
         job.job_id, worker_generation=job.worker_generation
     )
@@ -70,6 +66,6 @@ async def test_worker_gives_up_after_repeated_conflicts(tmp_path) -> None:
     repository.save_count = 0
     repository.interleave_saves = set(range(1, MAX_CONFLICT_RETRIES + 1))
 
-    worker = LocalWorker(state=state, job_queue=InMemoryJobQueue())
+    worker = Worker(state=state, chunk_delay_seconds=0)
     with pytest.raises(JobRepositoryConflictError):
         await worker.process_job(job.job_id, worker_generation=job.worker_generation)

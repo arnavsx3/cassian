@@ -1,5 +1,3 @@
-from pathlib import Path
-
 from botocore.exceptions import ClientError
 
 from cassian.core.aws import build_s3_client
@@ -12,36 +10,6 @@ from cassian.services.checkpoint_store import (
     checkpoint_key,
     checkpoints_match,
 )
-
-
-class FileCheckpointStore:
-    def __init__(self, base_path: Path | None = None) -> None:
-        self.base_path = base_path or Path("/tmp/cassian/checkpoints")
-        self.base_path.mkdir(parents=True, exist_ok=True)
-
-    def save(self, checkpoint: WorkloadCheckpoint) -> CheckpointReference:
-        key = checkpoint_key(checkpoint)
-        path = self.base_path / key
-        path.parent.mkdir(parents=True, exist_ok=True)
-
-        if path.exists():
-            existing = WorkloadCheckpoint.model_validate_json(
-                path.read_text(encoding="utf-8")
-            )
-            if not checkpoints_match(existing, checkpoint):
-                raise CheckpointConflictError(f"Checkpoint {key} already exists")
-            return CheckpointReference(key=key)
-
-        path.write_text(checkpoint.model_dump_json(indent=2), encoding="utf-8")
-        return CheckpointReference(key=key)
-
-    def load(self, key: str) -> WorkloadCheckpoint | None:
-        path = self.base_path / key
-        if not path.exists():
-            return None
-        return WorkloadCheckpoint.model_validate_json(
-            path.read_text(encoding="utf-8")
-        )
 
 
 class S3CheckpointStore:
@@ -103,11 +71,8 @@ class S3CheckpointStore:
 
 
 def build_checkpoint_store(settings: Settings) -> CheckpointStore:
-    if settings.checkpoint_backend == "filesystem":
-        return FileCheckpointStore(base_path=settings.checkpoint_dir)
-
     if not settings.s3_checkpoint_bucket:
-        raise ValueError("S3_CHECKPOINT_BUCKET is required when CHECKPOINT_BACKEND=s3")
+        raise ValueError("S3_CHECKPOINT_BUCKET is required")
 
     return S3CheckpointStore(
         bucket=settings.s3_checkpoint_bucket,

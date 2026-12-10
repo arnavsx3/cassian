@@ -73,11 +73,6 @@ aws:
   checkpointBucket: REPLACE_WITH_CHECKPOINT_BUCKET
   checkpointPrefix: cassian/checkpoints
 
-pricing:
-  # Set these to the actual hourly node-group rates for the deployed worker
-  # shape. Leaving them empty suppresses savings estimates rather than guessing.
-  spotWorkerHourlyRate: ""
-  onDemandWorkerHourlyRate: ""
 
 kubernetes:
   workerImage: REPLACE_WITH_ECR_REPOSITORY/cassian-worker:latest

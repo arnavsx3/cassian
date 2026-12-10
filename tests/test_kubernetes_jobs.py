@@ -88,8 +88,6 @@ def test_manifest_passes_job_and_generation_environment() -> None:
     assert environment(manifest) == {
         "CASSIAN_JOB_ID": "JOB-ABCD1234",
         "CASSIAN_WORKER_GENERATION": "4",
-        "JOB_BACKEND": "dynamodb",
-        "CHECKPOINT_BACKEND": "s3",
         "AWS_REGION": "ap-south-1",
         "AWS_DEFAULT_REGION": "ap-south-1",
         "DYNAMODB_JOB_TABLE": "cassian-jobs",

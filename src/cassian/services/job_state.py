@@ -9,10 +9,7 @@ from cassian.domain.models import (
     JobView,
     WorkloadCheckpoint,
 )
-from cassian.services.checkpoint_store import (
-    CheckpointStore,
-    InMemoryCheckpointStore,
-)
+from cassian.services.checkpoint_store import CheckpointStore
 from cassian.services.job_repository import JobRepository
 from cassian.workloads.processor import WorkloadProcessor
 
@@ -29,11 +26,11 @@ class AppState:
     def __init__(
         self,
         job_repository: JobRepository,
-        checkpoint_store: CheckpointStore | None = None,
+        checkpoint_store: CheckpointStore,
         workload_processor: WorkloadProcessor | None = None,
     ) -> None:
         self.job_repository = job_repository
-        self.checkpoint_store = checkpoint_store or InMemoryCheckpointStore()
+        self.checkpoint_store = checkpoint_store
         self.workload_processor = workload_processor or WorkloadProcessor()
 
     def create_job(
@@ -61,40 +58,13 @@ class AppState:
         job_id: str,
         *,
         worker_generation: int,
-        instance_id: str,
-        instance_type: str,
-        market_type: str,
+        external_id: str,
     ) -> JobView:
+        """Record the Kubernetes Job that runs the current attempt."""
         job = self._require_worker_generation(job_id, worker_generation)
-        job.worker_instance_id = instance_id
-        job.worker_instance_type = instance_type
-        job.worker_market_type = market_type
         attempt = self._current_attempt(job)
         if attempt is not None:
-            attempt.external_id = instance_id
-        return self.job_repository.save(job)
-
-    def record_operational_placement(
-        self,
-        job_id: str,
-        *,
-        worker_generation: int,
-        placement: ExecutionPlacement,
-        source: str,
-        hourly_rate: float | None = None,
-        on_demand_hourly_rate: float | None = None,
-    ) -> JobView:
-        """Record policy-derived placement without the retired risk catalogue."""
-        job = self._require_worker_generation(job_id, worker_generation)
-        job.placement_strategy = "operational_policy"
-        job.placement_source = source
-        job.placement_market_type = placement.value
-        job.worker_hourly_rate = hourly_rate
-        job.on_demand_hourly_rate = on_demand_hourly_rate
-        attempt = self._current_attempt(job)
-        if attempt is not None:
-            attempt.placement = placement
-            attempt.hourly_rate = hourly_rate
+            attempt.external_id = external_id
         return self.job_repository.save(job)
 
     def mark_submission_failed(self, job_id: str) -> JobView:
@@ -166,20 +136,17 @@ class AppState:
         if job.status == JobStatus.COMPLETED:
             raise WorkerFencedError(f"Job {job_id} already completed")
 
-        self._account_worker_runtime(job, ended_at=now or datetime.now(UTC))
+        ended_at = now or datetime.now(UTC)
         self._finish_current_attempt(
             job,
             status=AttemptStatus.FAILED,
-            ended_at=now or datetime.now(UTC),
+            ended_at=ended_at,
             reason=reason,
         )
         job.worker_generation += 1
         job.status = JobStatus.FAILED
         job.failure_reason = reason
-        job.failed_at = now or datetime.now(UTC)
-        job.worker_instance_id = None
-        job.worker_instance_type = None
-        job.worker_market_type = None
+        job.failed_at = ended_at
         job.worker_started_at = None
         job.worker_heartbeat_at = None
         return self.job_repository.save(job)
@@ -196,59 +163,21 @@ class AppState:
         if job.status == JobStatus.COMPLETED:
             raise ValueError("Completed jobs cannot be abandoned")
 
-        self._account_worker_runtime(job, ended_at=now or datetime.now(UTC))
+        ended_at = now or datetime.now(UTC)
         self._finish_current_attempt(
             job,
             status=AttemptStatus.CANCELLED,
-            ended_at=now or datetime.now(UTC),
+            ended_at=ended_at,
             reason=reason,
         )
         job.worker_generation += 1
         job.status = JobStatus.ABANDONED
         job.failure_reason = reason
-        job.failed_at = now or datetime.now(UTC)
-        job.worker_instance_id = None
-        job.worker_instance_type = None
-        job.worker_market_type = None
+        job.failed_at = ended_at
         job.worker_launch_requested_at = None
         job.worker_started_at = None
         job.worker_heartbeat_at = None
         return self.job_repository.save(job)
-
-    def restore_incomplete_jobs(self) -> list[str]:
-        job_ids_to_enqueue: list[str] = []
-
-        for job in self.job_repository.list():
-            if job.status in {
-                JobStatus.COMPLETED,
-                JobStatus.FAILED,
-                JobStatus.ABANDONED,
-            }:
-                continue
-
-            if job.status == JobStatus.INTERRUPTING:
-                self.job_repository.save(job)
-                continue
-
-            should_enqueue = False
-
-            if job.status in {JobStatus.SUBMITTING, JobStatus.SUBMISSION_FAILED}:
-                job.status = JobStatus.QUEUED
-                should_enqueue = True
-            elif job.processed_records > 0:
-                job.status = JobStatus.RECOVERING
-                job.recovery_count += 1
-                should_enqueue = True
-            else:
-                job.status = JobStatus.QUEUED
-                should_enqueue = True
-
-            self.job_repository.save(job)
-
-            if should_enqueue:
-                job_ids_to_enqueue.append(job.job_id)
-
-        return job_ids_to_enqueue
 
     def get_job(self, job_id: str) -> JobView | None:
         return self.job_repository.get(job_id)
@@ -256,16 +185,15 @@ class AppState:
     def list_jobs(self) -> list[JobView]:
         return self.job_repository.list()
 
-    def mark_running(
-        self,
-        job_id: str,
-        *,
-        worker_generation: int | None = None,
-    ) -> JobView:
+    def mark_running(self, job_id: str, *, worker_generation: int) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
+        attempt = self._current_attempt(job)
+        if attempt is None:
+            raise RuntimeError(
+                f"Job {job_id} has no attempt for generation {worker_generation}"
+            )
         self._restore_checkpoint(job)
         now = datetime.now(UTC)
-        attempt = self._ensure_current_attempt(job, requested_at=now)
         attempt.status = AttemptStatus.RUNNING
         attempt.started_at = now
         job.status = (
@@ -275,12 +203,7 @@ class AppState:
         job.worker_heartbeat_at = now
         return self.job_repository.save(job)
 
-    def advance_job(
-        self,
-        job_id: str,
-        *,
-        worker_generation: int | None = None,
-    ) -> JobView:
+    def advance_job(self, job_id: str, *, worker_generation: int) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
         job = self.workload_processor.process_chunk(job)
         checkpoint = WorkloadCheckpoint(
@@ -298,7 +221,6 @@ class AppState:
             attempt.checkpoint_key = checkpoint_reference.key
 
         if job.processed_records >= job.total_records:
-            self._account_worker_runtime(job, ended_at=datetime.now(UTC))
             job.status = JobStatus.COMPLETED
             self._finish_current_attempt(
                 job,
@@ -349,7 +271,6 @@ class AppState:
             )
 
         job.worker_generation += 1
-        job.worker_launch_attempts += 1
         job.worker_launch_requested_at = now or datetime.now(UTC)
         job.attempts.append(
             JobAttempt(
@@ -375,7 +296,7 @@ class AppState:
         if job.status == JobStatus.COMPLETED:
             raise WorkerFencedError(f"Job {job_id} already completed")
 
-        self._account_worker_runtime(job, ended_at=now or datetime.now(UTC))
+        recovered_at = now or datetime.now(UTC)
         attempt = self._current_attempt(job)
         if attempt is not None and attempt.status not in {
             AttemptStatus.INTERRUPTED,
@@ -384,68 +305,26 @@ class AppState:
             self._finish_current_attempt(
                 job,
                 status=AttemptStatus.FAILED,
-                ended_at=now or datetime.now(UTC),
+                ended_at=recovered_at,
                 reason=reason,
             )
         job.status = JobStatus.RECOVERING
         job.recovery_count += 1
-        job.worker_instance_id = None
-        job.worker_instance_type = None
-        job.worker_market_type = None
         job.worker_started_at = None
         job.worker_heartbeat_at = None
-        job.worker_launch_requested_at = now or datetime.now(UTC)
+        job.worker_launch_requested_at = recovered_at
         return self.job_repository.save(job)
 
     def record_worker_heartbeat(
         self,
         job_id: str,
         *,
-        worker_generation: int | None = None,
+        worker_generation: int,
         now: datetime | None = None,
     ) -> JobView:
         job = self._require_worker_generation(job_id, worker_generation)
         job.worker_heartbeat_at = now or datetime.now(UTC)
         return self.job_repository.save(job)
-
-    def _account_worker_runtime(self, job: JobView, *, ended_at: datetime) -> None:
-        if (
-            job.worker_started_at is None
-            or job.worker_hourly_rate is None
-            or job.worker_runtime_accounted_generation >= job.worker_generation
-        ):
-            return
-
-        last_known_worker_time = job.worker_heartbeat_at or ended_at
-        effective_end = min(last_known_worker_time, ended_at)
-
-        if effective_end <= job.worker_started_at:
-            return
-
-        runtime_seconds = (effective_end - job.worker_started_at).total_seconds()
-        estimated_cost = runtime_seconds / 3600 * job.worker_hourly_rate
-
-        job.worker_runtime_seconds += runtime_seconds
-        job.estimated_worker_compute_cost += estimated_cost
-        job.worker_runtime_accounted_generation = job.worker_generation
-
-    def _ensure_current_attempt(
-        self,
-        job: JobView,
-        *,
-        requested_at: datetime,
-    ) -> JobAttempt:
-        attempt = self._current_attempt(job)
-        if attempt is not None:
-            return attempt
-
-        attempt = JobAttempt(
-            generation=job.worker_generation,
-            placement=job.next_execution_placement(),
-            requested_at=requested_at,
-        )
-        job.attempts.append(attempt)
-        return attempt
 
     @staticmethod
     def _spent_launch_attempts(job: JobView) -> int:
@@ -496,11 +375,11 @@ class AppState:
     def _require_worker_generation(
         self,
         job_id: str,
-        worker_generation: int | None,
+        worker_generation: int,
     ) -> JobView:
         job = self._require_job(job_id)
 
-        if worker_generation is not None and job.worker_generation != worker_generation:
+        if job.worker_generation != worker_generation:
             raise WorkerFencedError(
                 f"Worker generation {worker_generation} is fenced for {job_id}"
             )

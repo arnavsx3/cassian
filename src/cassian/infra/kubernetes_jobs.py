@@ -125,8 +125,6 @@ class KubernetesJobManifestBuilder:
         return [
             {"name": "CASSIAN_JOB_ID", "value": job_id},
             {"name": "CASSIAN_WORKER_GENERATION", "value": str(generation)},
-            {"name": "JOB_BACKEND", "value": "dynamodb"},
-            {"name": "CHECKPOINT_BACKEND", "value": "s3"},
             {"name": "AWS_REGION", "value": self.settings.aws_region or ""},
             {"name": "AWS_DEFAULT_REGION", "value": self.settings.aws_region or ""},
             {

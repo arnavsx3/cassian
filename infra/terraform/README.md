@@ -26,6 +26,6 @@ for authenticated operations. Offline checks use Terraform directly, with
 `init -backend=false`, `validate`, and `test` in a clean temporary working copy.
 Commit the provider lock files; never commit state, plans or credentials.
 
-See [the operating guide](../../docs/terraform.md) for deployment and teardown,
+See [Operations](../../docs/operations.md) for deployment and teardown,
 [ADR 0003](../../docs/decisions/0003-terraform-ownership-and-state.md) for ownership,
-and [the validation record](../../docs/terraform-validation.md) for live results.
+and [Evidence](../../docs/evidence.md) for live results.

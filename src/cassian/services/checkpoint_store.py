@@ -20,23 +20,6 @@ class CheckpointStore(Protocol):
     def load(self, key: str) -> WorkloadCheckpoint | None: ...
 
 
-class InMemoryCheckpointStore:
-    def __init__(self) -> None:
-        self._checkpoints: dict[str, WorkloadCheckpoint] = {}
-
-    def save(self, checkpoint: WorkloadCheckpoint) -> CheckpointReference:
-        key = checkpoint_key(checkpoint)
-        existing = self._checkpoints.get(key)
-        if existing is not None and not checkpoints_match(existing, checkpoint):
-            raise CheckpointConflictError(f"Checkpoint {key} already exists")
-        self._checkpoints[key] = checkpoint.model_copy(deep=True)
-        return CheckpointReference(key=key)
-
-    def load(self, key: str) -> WorkloadCheckpoint | None:
-        checkpoint = self._checkpoints.get(key)
-        return checkpoint.model_copy(deep=True) if checkpoint is not None else None
-
-
 def checkpoint_key(checkpoint: WorkloadCheckpoint) -> str:
     return (
         f"jobs/{checkpoint.job_id}/generations/{checkpoint.generation}/"
