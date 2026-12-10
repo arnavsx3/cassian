@@ -1,13 +1,24 @@
 import asyncio
 import contextlib
 import logging
+from collections.abc import Callable
+from typing import TypeVar
 
 from cassian.domain.models import JobStatus
 from cassian.infra.queueing import JobQueue
 from cassian.services.checkpoint_store import CheckpointConflictError
+from cassian.services.job_repository import JobRepositoryConflictError
 from cassian.services.job_state import AppState, WorkerFencedError
 
 logger = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+# Each state update re-reads the job before saving, so a retry after a version
+# conflict works on fresh state. Repeating a chunk is safe: its checkpoint key
+# is derived from the persisted generation and sequence, and an identical
+# checkpoint write is accepted. A generation change still fences the worker.
+MAX_CONFLICT_RETRIES = 5
 
 
 class LocalWorker:
@@ -44,9 +55,12 @@ class LocalWorker:
     ) -> bool:
         """Process a job and report whether a termination signal stopped it."""
         try:
-            self.state.mark_running(
+            self._retry_on_conflict(
                 job_id,
-                worker_generation=worker_generation,
+                lambda: self.state.mark_running(
+                    job_id,
+                    worker_generation=worker_generation,
+                ),
             )
 
             while True:
@@ -61,13 +75,19 @@ class LocalWorker:
                     )
                     return True
 
-                self.state.record_worker_heartbeat(
+                self._retry_on_conflict(
                     job_id,
-                    worker_generation=worker_generation,
+                    lambda: self.state.record_worker_heartbeat(
+                        job_id,
+                        worker_generation=worker_generation,
+                    ),
                 )
-                job = self.state.advance_job(
+                job = self._retry_on_conflict(
                     job_id,
-                    worker_generation=worker_generation,
+                    lambda: self.state.advance_job(
+                        job_id,
+                        worker_generation=worker_generation,
+                    ),
                 )
 
                 if job.status == JobStatus.COMPLETED:
@@ -98,13 +118,30 @@ class LocalWorker:
         if worker_generation is None:
             return
         try:
-            self.state.mark_worker_interruption(
+            self._retry_on_conflict(
                 job_id,
-                worker_generation=worker_generation,
-                action="Worker received SIGTERM before Kubernetes eviction",
+                lambda: self.state.mark_worker_interruption(
+                    job_id,
+                    worker_generation=worker_generation,
+                    action="Worker received SIGTERM before Kubernetes eviction",
+                ),
             )
         except WorkerFencedError:
             logger.info("Worker for job %s was already fenced", job_id)
+
+    @staticmethod
+    def _retry_on_conflict(job_id: str, operation: Callable[[], T]) -> T:
+        for attempt in range(1, MAX_CONFLICT_RETRIES + 1):
+            try:
+                return operation()
+            except JobRepositoryConflictError:
+                if attempt == MAX_CONFLICT_RETRIES:
+                    raise
+                logger.info(
+                    "Job %s changed concurrently; retrying with fresh state",
+                    job_id,
+                )
+        raise AssertionError("unreachable")
 
     async def run(self) -> None:
         while not self._stop_event.is_set():

@@ -54,7 +54,10 @@ Worker updates first check that the supplied generation matches the stored job.
 The repository then saves only if the persisted storage version has not changed.
 Together these checks fence stale workers and reject concurrent writes. A
 DynamoDB record stores both the active generation and version alongside the job
-payload.
+payload. When another writer changes the record first, the worker re-reads it
+and retries the update up to five times. Retrying a chunk rewrites an identical
+checkpoint at the same key, so progress is neither lost nor counted twice. A
+generation change during the retry still fences the worker.
 
 ## Checkpoint contract
 
