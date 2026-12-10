@@ -15,9 +15,10 @@ async def run_controller() -> None:
             "WORKER_EXECUTION_MODE=kubernetes is required for the controller process"
         )
 
-    # The controller owns Kubernetes-mode startup recovery. This happens once
-    # per controller process rather than once per API replica.
-    await runtime.job_controller.restore_jobs()
+    # Startup does not rewrite job records. Workers keep running while the
+    # controller restarts, so every persisted generation is recovered from its
+    # Kubernetes Job by the reconciler loop below. A startup pass that reset
+    # live jobs would corrupt their status and race their optimistic writes.
 
     stale_after = timedelta(seconds=runtime.settings.worker_heartbeat_timeout_seconds)
 

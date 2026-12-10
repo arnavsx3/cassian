@@ -27,9 +27,11 @@ and hourly checkpoint interval fields do not control execution.
 | Any non-completed state `-> ABANDONED` | Operator abandons the job |
 
 `SUBMISSION_FAILED` records an initial dispatch error; submission returns HTTP
-503 and the reconciler does not retry that state. Startup restoration can return
-incomplete records to `QUEUED` or `RECOVERING`. A replacement that resumes
-existing progress remains `RECOVERING` while processing.
+503 and the reconciler does not retry that state. In local mode, startup
+restoration returns incomplete records to `QUEUED` or `RECOVERING` because the
+embedded worker stopped with the process. Kubernetes mode has no startup
+restoration. A replacement that resumes existing progress remains `RECOVERING`
+while processing.
 
 `COMPLETED`, `FAILED`, and `ABANDONED` jobs are excluded from automatic recovery.
 `POST /jobs/{job_id}/abandon` marks work `ABANDONED`, closes the current attempt
@@ -79,8 +81,9 @@ placement before counting a Spot interruption.
 Recovery records the prior attempt's outcome, chooses the next placement,
 increments the generation within the launch limit, and creates the deterministic
 replacement Job. A name conflict is accepted only if the existing Job's Cassian
-identity labels match. The API does not perform startup recovery in Kubernetes
-mode; the controller owns it.
+identity labels match. In Kubernetes mode neither the API nor the controller
+rewrites job records at startup. Workers keep running while the controller
+restarts, so the reconciler loop recovers each attempt from its Kubernetes Job.
 
 ## Core invariants
 
