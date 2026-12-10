@@ -1,68 +1,155 @@
 # Cassian revamp plan
 
-Cassian claims to run long batch jobs on EC2 Spot without losing work, and to
-save money doing it. This plan does only what is needed to prove those two
-claims on AWS. It keeps the current stack and adds nothing heavy.
+This plan gets Cassian ready to show on a resume for cloud DevOps roles. It
+keeps the current stack (Terraform, EKS, Helm, Jenkins, Argo CD, Prometheus
+and Grafana) and adds only what changes what the project can prove. All work
+is built and tested on AWS; there is no local cluster.
 
-## What the project must be able to say
+Before Phase 1, the project was cut down to the Spot recovery path (commit
+`dec4cf0`): local mode, hand-entered cost estimates, leftover fields and most of
+the documentation were removed so that what remains is the one feature this
+plan proves.
 
-1. "Survived real Spot interruptions, injected with AWS FIS, with no lost
-   work."
-2. "Cut worker compute cost by N% compared with On-Demand only."
+## The goal: three resume bullets backed by evidence
 
-Both statements need a committed report. `N` and every recovery time come from
-those reports. No number is written down before a run measures it.
+The plan works backwards from what a recruiter or interviewer reads. At the
+end, each of these statements must be true and backed by a committed report:
+
+1. "Ran long batch jobs on EC2 Spot with automatic fallback to On-Demand;
+   survived real Spot interruptions injected with AWS FIS with no lost work."
+2. "Cut worker compute cost by N% compared with On-Demand only, measured from
+   Spot price history and node runtime."
+3. "Automated failure drills in Jenkins that produce recovery-time reports, and
+   alerting through Prometheus, Alertmanager and Amazon SNS."
+
+`N` and every recovery time come from the reports. No number is written down
+before a drill measures it.
 
 ## Rules
 
-- **Every number has a report** under `reports/`.
-- **Short AWS sessions.** Rebuild, run, record, tear down.
-- **Budget first.** Set an AWS Budget with an email alert before the first
-  session.
+- **Every number has a report.** Recovery times, lost work and cost figures
+  appear in the README only if a committed report under `reports/` produced
+  them.
+- **Short AWS sessions.** Rebuild, run, record, tear down. Each session gets a
+  short log in `docs/history/` with start and end times and what was destroyed.
+- **Budget first.** Before the first session, set an AWS Budget with an email
+  alert, and tag every resource `project=cassian`.
+- **Design choices get an ADR** in `docs/decisions/`.
 
-## Phase 1: Prove recovery
+## Phase 1: Prove it and measure it
 
-- [ ] Rebuild the Terraform roots and run a Jenkins release with
-      `RELEASE_ENABLED` ticked.
-- [ ] Add an AWS FIS experiment template and its IAM role to the runtime
-      Terraform root to send real Spot interruptions.
-- [ ] Add `scripts/drill.py`. It submits a job, causes one failure, waits for the
-      job to finish, checks the result against the expected checksum, and
-      writes `reports/drills/<date>-<scenario>.md`. Scenarios:
-  - `spot-interruption`: a real Spot interruption from FIS.
+Show that the December fixes work on EKS, and turn the drills into one command.
+
+- [ ] Rebuild the bootstrap, foundation and runtime roots with Terraform.
+- [ ] Run a Jenkins release with `RELEASE_ENABLED` ticked; Argo CD syncs it.
+- [ ] Add `scripts/drill.py`. It submits a job, causes one failure, waits for
+      the job to finish, and writes `reports/drills/<date>-<scenario>.md` and
+      `.json`. Scenarios:
   - `spot-drain`: drain the Spot node.
+  - `spot-interruption`: send a real Spot interruption with AWS FIS.
   - `pod-kill`: force-delete the worker Pod with no grace period.
   - `controller-restart`: restart the controller mid-job.
-- [ ] Each report records the time until the replacement is running, the work
-      processed twice, and whether the final checksum matched.
-- [ ] Fix whatever the drills expose, and re-run until all four pass.
+- [ ] Each report records: time to detect the failure, time until the
+      replacement is running, chunks processed twice, whether the result
+      matched the expected checksum, and Spot and On-Demand runtime.
+- [ ] Add the FIS experiment template and its IAM role to the runtime
+      Terraform root.
+- [ ] Add a parameterised Jenkins job `cassian-drills` that runs the suite
+      against the live environment and archives the reports.
 
-**Done when:** all four scenarios pass on EKS and their reports are committed.
+**Done when:** all four scenarios pass on EKS from one Jenkins build and their
+reports are committed.
 
-## Phase 2: Prove the savings and tell the story
+## Phase 2: A real workload
 
-- [ ] Run the same job twice: once `on_demand_only`, once `spot_preferred` with
-      a FIS interruption. Price each run from measured node runtime, Spot price
-      history (`aws ec2 describe-spot-price-history`) and the On-Demand price.
-      Write `reports/cost/<date>.md`.
-- [ ] Rewrite the README to lead with the drill results and the cost
-      comparison, then the architecture.
-- [ ] Add a "What went wrong" section: the December review findings, how each
-      was fixed, and the drill that proved it.
+The current workload folds a checksum over numbered records, which makes
+checkpointing trivial. Replace it with work that reads and writes real data,
+while keeping it small.
 
-**Done when:** both statements above are true and each links to its report.
+- [ ] Input: a public dataset copied into an S3 input prefix, for example a
+      month of NYC taxi trip files.
+- [ ] Each chunk is one input file. The worker computes aggregates (trips and
+      revenue per hour) and writes them to a key named after the job and chunk.
+      A chunk that runs twice overwrites the same object, so nothing is
+      duplicated.
+- [ ] The checkpoint records the next chunk to process. A replacement worker
+      resumes there.
+- [ ] A final step merges the chunk outputs and writes a manifest with row
+      counts and a hash. `scripts/verify.py` recomputes the result directly
+      from the input and compares it with the manifest.
+- [ ] Keep the checksum workload as the fast workload for unit tests.
+- [ ] Scope the worker's IAM role to the input and output prefixes in Terraform.
+- [ ] ADR: workload contract and how repeated chunks stay safe.
+
+**Done when:** the drill suite from Phase 1 passes on the real workload, and
+`verify.py` confirms that an interrupted run matches an uninterrupted one.
+
+## Phase 3: Harden Spot and add alerts
+
+- [ ] Give the Spot node group several instance types of similar size, such
+      as `m7i-flex.large`, `m6i.large` and `m5.large`, so a reclaim of one
+      type does not take out all Spot capacity.
+- [ ] Fall back to On-Demand when a Spot attempt stays pending past the pending
+      timeout, instead of retrying on Spot.
+- [ ] Recover jobs stranded before their first worker: the reconciler launches
+      the first worker for a `QUEUED` job that is older than a threshold and
+      never had one.
+- [ ] Add PrometheusRules for these alerts:
+  - a job has made no progress for 10 minutes;
+  - the controller is down;
+  - a job used up its launch budget;
+  - the newest checkpoint is older than a threshold.
+- [ ] Route alerts from Alertmanager to an SNS topic (created by Terraform)
+      with an email subscription.
+- [ ] Write a short runbook for each alert in `docs/runbooks/`.
+- [ ] Re-run the drill suite. Each report notes which alerts fired.
+
+**Done when:** the drills pass with the new node group, and each failure
+scenario fires its expected alert by email.
+
+## Phase 4: Cost evidence and the story
+
+- [ ] Run the same real workload twice: once `on_demand_only`, once
+      `spot_preferred` with a FIS interruption. Price each run from measured
+      node runtime, Spot price history (`aws ec2 describe-spot-price-history`)
+      and the On-Demand price. Write `reports/cost/<date>.md`.
+- [ ] Record the total cost of each AWS session from Cost Explorer, filtered by
+      the `project=cassian` tag.
+- [ ] Rewrite the README to lead with the results: the drill table, the cost
+      comparison, then the architecture and how to run it.
+- [ ] Add a "What went wrong" section covering the December review findings
+      and how each was fixed and then proven by a drill.
+- [ ] Write the final resume bullets with the measured numbers.
+
+**Done when:** each of the three goal statements is true and links to the
+report that proves it.
 
 ## AWS sessions
 
-Two or three sessions in total: one or two for Phase 1, one for Phase 2.
-Destroy the runtime root after every session and record its actual cost.
+| Phase | Sessions | What runs |
+| --- | --- | --- |
+| 1 | 1 to 2 | Rebuild, release, drill script development, drill suite |
+| 2 | 1 | Real workload with the drill suite |
+| 3 | 1 | New node group, alerts, drill suite |
+| 4 | 1 | Cost comparison runs |
 
-## Left out on purpose
+Estimate each session's cost from current AWS pricing before starting and
+record the actual cost afterwards. Destroy the runtime root after every
+session.
 
-These do not change what the project proves, so they are not included:
-a different workload, alerting, extra node types, Karpenter, a local cluster,
-image signing, log shipping and dashboards beyond the current three.
+## Not included
 
-## Open decision
+These were considered and left out to keep the project light:
+
+- A local cluster (kind) and AWS emulation (LocalStack).
+- Karpenter. Several instance types in the managed Spot node group give most
+  of the benefit with no new controller.
+- Image signing, admission policies, External Secrets and NetworkPolicies.
+- Log shipping with Fluent Bit and SLO dashboards.
+- Multi-region deployment and a web UI.
+
+## Open decisions
 
 - **Budget:** the cap for the AWS Budget alert.
+- **Dataset:** NYC taxi trips, or another public dataset you prefer.
+- **Alert email:** the address for the SNS subscription.
