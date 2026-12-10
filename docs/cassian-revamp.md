@@ -25,6 +25,21 @@ end, each of these statements must be true and backed by a committed report:
 `N` and every recovery time come from the reports. No number is written down
 before a drill measures it.
 
+### Measured bullets (2026-12-10)
+
+- Built a self-healing batch platform on Amazon EKS that runs jobs on EC2 Spot
+  and resumes them from S3 checkpoints; when a Spot instance was terminated
+  without warning, a replacement was running on On-Demand in 26 s with zero
+  lost or repeated work, verified by checksum.
+- Measured a 63% worker compute saving against On-Demand on a 3-million-trip
+  NYC taxi job, priced from AWS Spot price history; an early interruption cut
+  the saving to 8.7%, and the resumed output was byte-identical to a single
+  pass.
+- Wrote scripted failure drills (node termination, drain, Pod kill, controller
+  restart) that produce recovery-time reports, with Terraform-provisioned
+  infrastructure, Jenkins CI with Trivy gating, Argo CD GitOps, and
+  Prometheus alerts delivered through Alertmanager to Amazon SNS.
+
 ## Rules
 
 - **Every number has a report.** Recovery times, lost work and cost figures
@@ -40,9 +55,9 @@ before a drill measures it.
 
 Show that the December fixes work on EKS, and turn the drills into one command.
 
-- [ ] Rebuild the bootstrap, foundation and runtime roots with Terraform.
-- [ ] Run a Jenkins release with `RELEASE_ENABLED` ticked; Argo CD syncs it.
-- [ ] Add `scripts/drill.py`. It submits a job, causes one failure, waits for
+- [x] Rebuild the bootstrap, foundation and runtime roots with Terraform.
+- [x] Run a Jenkins release with `RELEASE_ENABLED` ticked; Argo CD syncs it.
+- [x] Add `scripts/drill.py`. It submits a job, causes one failure, waits for
       the job to finish, and writes `reports/drills/<date>-<scenario>.md` and
       `.json`. Scenarios:
   - `spot-drain`: drain the Spot node.
@@ -50,12 +65,12 @@ Show that the December fixes work on EKS, and turn the drills into one command.
     (AWS FIS needs a subscription this account does not have; see ADR 0007).
   - `pod-kill`: force-delete the worker Pod with no grace period.
   - `controller-restart`: restart the controller mid-job.
-- [ ] Each report records: time to detect the failure, time until the
+- [x] Each report records: time to detect the failure, time until the
       replacement is running, chunks processed twice, whether the result
       matched the expected checksum, and Spot and On-Demand runtime.
 - [x] ~~Add the FIS experiment template.~~ Removed: the account has no FIS
       subscription.
-- [ ] Add a `RUN_DRILLS` parameter to the Jenkins pipeline that runs the suite
+- [x] Add a `RUN_DRILLS` parameter to the Jenkins pipeline that runs the suite
       against the live environment and archives the reports.
 
 **Done when:** all four scenarios pass on EKS from one Jenkins build and their
@@ -103,7 +118,7 @@ while keeping it small.
 - [x] Route alerts from Alertmanager to an SNS topic (created by Terraform)
       with an email subscription.
 - [x] Write a short runbook for each alert in `docs/runbooks.md`.
-- [ ] Re-run the drill suite. Each report notes which alerts fired.
+- [x] Re-run the drill suite. Each report notes which alerts fired.
 
 **Done when:** the drills pass with the new node group, and each failure
 scenario fires its expected alert by email.
@@ -111,17 +126,17 @@ scenario fires its expected alert by email.
 ## Phase 4: Cost evidence and the story
 
 - [x] Add `scripts/cost_report.py`, which prices each attempt as described below.
-- [ ] Run the same real workload twice: once `on_demand_only`, once
+- [x] Run the same real workload twice: once `on_demand_only`, once
       `spot_preferred` with a `node-termination` drill. Price each run from measured
       node runtime, Spot price history (`aws ec2 describe-spot-price-history`)
       and the On-Demand price. Write `reports/cost/<date>.md`.
 - [ ] Record the total cost of each AWS session from Cost Explorer, filtered by
       the `project=cassian` tag.
-- [ ] Rewrite the README to lead with the results: the drill table, the cost
+- [x] Rewrite the README to lead with the results: the drill table, the cost
       comparison, then the architecture and how to run it.
 - [x] Add a "What went wrong" section covering the December review findings
       and how each was fixed and then proven by a drill.
-- [ ] Write the final resume bullets with the measured numbers.
+- [x] Write the final resume bullets with the measured numbers.
 
 **Done when:** each of the three goal statements is true and links to the
 report that proves it.

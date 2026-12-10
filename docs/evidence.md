@@ -4,6 +4,50 @@ What has been tested on real AWS, when, and what it showed. Every environment
 below was destroyed after testing. Tests that use fakes are not evidence for
 this page.
 
+## 2026-12-10: Drill suite, taxi workload, cost and alerts
+
+The environment was rebuilt from Terraform (bootstrap 5, foundation 8 and
+runtime 33 resources, then a no-change plan), released by Jenkins build
+`cassian/main/42` (release commit `3017a10`) and synced by Argo CD. All drills
+ran from `scripts/drill.py` against that release.
+
+| Report | Failure | Detected | Replacement running | Chunks repeated / missing | Result |
+| --- | --- | --- | --- | --- | --- |
+| [node-termination](../reports/drills/2026-12-10-2202-node-termination.md) | Spot instance terminated, no warning | 22.8 s | 26.3 s | 0 / 0 | PASS, checksum `602890498` |
+| [spot-drain](../reports/drills/2026-12-10-2208-spot-drain.md) | Spot node drained | 24.7 s | 26.7 s | 0 / 0 | PASS |
+| [pod-kill](../reports/drills/2026-12-10-2211-pod-kill.md) | Worker Pod force-deleted | 18.7 s | 20.4 s | 0 / 0 | PASS |
+| [controller-restart](../reports/drills/2026-12-10-2214-controller-restart.md) | Controller restarted | n/a | n/a | 0 / 0 | PASS, no replacement, no recovery counted |
+| [node-termination, taxi data](../reports/drills/2026-12-10-2223-node-termination.md) | Spot instance terminated, no warning | 25.7 s | 27.3 s | 0 / 0 | PASS, output matches a single pass |
+
+The checksum drills used 100,000,000 records in 100,000-record chunks; the taxi
+drill used 68 files holding 2,964,624 January 2024 trips. Every interrupted job
+moved to On-Demand after its one allowed Spot interruption.
+
+**Cost.** The same 68-file job cost $0.00586 On-Demand only, $0.00217 on Spot
+without interruption (63% less, [report](../reports/cost/2026-12-10-2234.md)),
+and $0.00536 when Spot was lost 22 s in (8.7% less,
+[report](../reports/cost/2026-12-10-2233.md)).
+
+**Alerts.** With the controller scaled to zero, `CassianControllerDown` fired
+and Alertmanager published it to SNS with no failures
+([report](../reports/alerts/2026-12-10-controller-down.md)).
+
+**Problems found during the session.**
+
+- AWS FIS needs a subscription the account does not have, so the Spot
+  interruption drill terminates the instance directly
+  ([ADR 0007](decisions/0007-instance-termination-instead-of-fis.md)).
+- Jenkins build 41 failed the Trivy gate on new Debian, certifi and oauthlib
+  advisories; the images now apply security updates at build time.
+- Alertmanager did not start because the chart's default routes referred to a
+  receiver the config replaced.
+- The drill's port forward to the API dropped during a node drain; the drill
+  now restarts it.
+
+**Limits.** The drills ran from the operator's shell, not from the Jenkins
+`RUN_DRILLS` stage. The alert email was not delivered because the SNS
+subscription had not been confirmed.
+
 ## 2026-10-14: Terraform rebuild and Spot recovery
 
 The whole environment was built from Terraform in account `161012475209`,
@@ -58,11 +102,3 @@ The first drain test, on a manually built cluster. A long job started on Spot
 and had written 1,561 checkpoints (78,050,000 records) when the Spot node was
 drained. Generation 2 resumed on On-Demand from the last checkpoint. The screenshots are in
 [`images/demo/`](images/demo/) and shown in the [README](../README.md).
-
-## 2026-12: Fixes not yet tested on AWS
-
-A code review in December found recovery gaps in paths the drain tests did not
-exercise: a controller restart, a node lost without a graceful drain, a Pod that
-could not be scheduled, and a hung worker. The fixes pass CI (Jenkins build
-`cassian/main/32`) but have not yet run on a real cluster. Phase 1 of the
-[revamp plan](cassian-revamp.md) covers that.

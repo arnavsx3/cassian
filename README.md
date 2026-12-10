@@ -15,19 +15,29 @@ a set number of interruptions it moves the job to On-Demand capacity.
 
 ## Results
 
-Tested on EKS on 2026-10-14, with the environment built entirely by Terraform
-and released through Jenkins and Argo CD:
+Measured on EKS on 2026-12-10, on an environment built by Terraform and
+released through Jenkins and Argo CD. Each row links to its report.
 
-| What was tested | Result |
-| --- | --- |
-| Spot node drained in the middle of a 100,000,000-record job | Replacement started on On-Demand from the last checkpoint (8,800,000 records) |
-| Work lost or repeated across the hand-over | None: checkpoint sequences 88 and 89 are consecutive |
-| Final result | Checksum `602890498`, matching an independent computation from record zero |
-| Infrastructure drift after apply | `terraform plan` showed no changes in all three roots |
+| Failure injected mid-job | Replacement running after | Work lost or repeated | Result |
+| --- | --- | --- | --- |
+| [Spot instance terminated with no warning](reports/drills/2026-12-10-2202-node-termination.md) | 26.3 s, on On-Demand | 0 chunks | Checksum matches |
+| [Same, on the NYC taxi workload](reports/drills/2026-12-10-2223-node-termination.md) (2.96 million trips) | 27.3 s, on On-Demand | 0 files | Output byte-identical to a single pass |
+| [Spot node drained](reports/drills/2026-12-10-2208-spot-drain.md) | 26.7 s, on On-Demand | 0 chunks | Checksum matches |
+| [Worker Pod force-killed](reports/drills/2026-12-10-2211-pod-kill.md) | 20.4 s, on On-Demand | 0 chunks | Checksum matches |
+| [Controller restarted](reports/drills/2026-12-10-2214-controller-restart.md) | No replacement needed | 0 chunks | Job untouched, no false recovery |
 
-Details and limits are in [Evidence](docs/evidence.md). Recovery under a real
-AWS Spot interruption, and the cost saving, are measured next; see the
-[revamp plan](docs/cassian-revamp.md).
+Cost, priced from measured runtime, the AWS Price List and Spot price history
+(`m7i-flex.large`: $0.0958/h On-Demand, about $0.036/h Spot):
+
+| Run of the 68-file taxi job | Worker cost | Saving |
+| --- | --- | --- |
+| On-Demand only | $0.00586 | baseline |
+| [Spot, not interrupted](reports/cost/2026-12-10-2234.md) | $0.00217 | **63%** |
+| [Spot, interrupted 22 s in and finished on On-Demand](reports/cost/2026-12-10-2233.md) | $0.00536 | 8.7% |
+
+The saving depends on when Spot is lost: an early interruption sends most of
+the work to On-Demand. The [alert test](reports/alerts/2026-12-10-controller-down.md)
+showed a controller outage firing `CassianControllerDown` and reaching SNS.
 
 ## How it works
 
