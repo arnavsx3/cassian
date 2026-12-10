@@ -161,15 +161,13 @@ pipeline {
             }
         }
         stage('Failure drills') {
-            when {
-                allOf {
-                    expression { params.RUN_DRILLS }
-                    expression { env.RELEASE_ONLY_CHANGE != 'true' }
-                }
-            }
+            // Drills are requested by hand, so they run even when the head of
+            // main is a Jenkins release commit that skips the other stages.
+            when { expression { params.RUN_DRILLS } }
             steps {
                 sh '''
                     set -eu
+                    uv sync --all-groups --frozen
                     environment_file=$(printf '%s' "$DRILL_ENVIRONMENT" | sed "s|^\\\$HOME|$HOME|")
                     test -f "$environment_file"
                     uv run python scripts/drill.py "$DRILL_SCENARIO" --environment "$environment_file"
