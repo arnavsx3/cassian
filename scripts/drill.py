@@ -276,23 +276,52 @@ class Environment:
         return run("aws", "--region", self.region, *args, "--output", "json")
 
 
+class ApiForward:
+    """A kubectl port forward to the API that restarts itself if it drops."""
+
+    def __init__(self, env: Environment) -> None:
+        self.env = env
+        self.process: subprocess.Popen | None = None
+        self.url = ""
+
+    def start(self) -> None:
+        self.stop()
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.process = subprocess.Popen(
+            ["kubectl", "--context", self.env.context, "-n", self.env.namespace,
+             "port-forward", API_SERVICE, f"{port}:8000"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        self.url = f"http://127.0.0.1:{port}"
+        wait_for(lambda: http_json(f"{self.url}/health", quiet=True), "API port forward", 60, 2)
+
+    def stop(self) -> None:
+        if self.process is not None:
+            self.process.terminate()
+            self.process.wait(timeout=10)
+            self.process = None
+
+    def call(self, path: str, payload: dict | None = None) -> dict:
+        for attempt in range(1, 6):
+            result = http_json(f"{self.url}{path}", payload, quiet=True)
+            if result is not None:
+                return result
+            log(f"API call to {path} failed; restarting the port forward ({attempt}/5)")
+            time.sleep(3)
+            self.start()
+        raise RuntimeError(f"API call to {path} kept failing")
+
+
 @contextlib.contextmanager
-def api_forward(env: Environment) -> Iterator[str]:
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-    process = subprocess.Popen(
-        ["kubectl", "--context", env.context, "-n", env.namespace,
-         "port-forward", API_SERVICE, f"{port}:8000"],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-    )
-    url = f"http://127.0.0.1:{port}"
+def api_forward(env: Environment) -> Iterator[ApiForward]:
+    forward = ApiForward(env)
+    forward.start()
     try:
-        wait_for(lambda: http_json(f"{url}/health", quiet=True), "API port forward", 60)
-        yield url
+        yield forward
     finally:
-        process.terminate()
-        process.wait(timeout=10)
+        forward.stop()
 
 
 def http_json(url: str, payload: dict | None = None, quiet: bool = False) -> dict | None:
@@ -305,7 +334,7 @@ def http_json(url: str, payload: dict | None = None, quiet: bool = False) -> dic
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return json.loads(response.read())
-    except (urllib.error.URLError, ConnectionError, TimeoutError):
+    except (urllib.error.URLError, ConnectionError, TimeoutError, OSError):
         if quiet:
             return None
         raise
@@ -395,7 +424,7 @@ def run_drill(args: argparse.Namespace) -> DrillResult:
 
     with api_forward(env) as api:
         submitted_at = datetime.now(UTC)
-        job = http_json(f"{api}/jobs", {
+        job = api.call("/jobs", {
             "workload": args.workload,
             "dataset": args.dataset,
             "total_records": args.records,
@@ -410,20 +439,20 @@ def run_drill(args: argparse.Namespace) -> DrillResult:
         log(f"Submitted {job_id}; waiting for {args.warmup_checkpoints} checkpoints on Spot")
 
         def warmed_up():
-            current = http_json(f"{api}/jobs/{job_id}")
+            current = api.call(f"/jobs/{job_id}")
             return current if current["checkpoint_count"] >= args.warmup_checkpoints else None
 
         wait_for(warmed_up, "the first checkpoints", 20 * 60)
-        before_fault = http_json(f"{api}/jobs/{job_id}")
+        before_fault = api.call(f"/jobs/{job_id}")
         fault_injected_at = datetime.now(UTC)
         log(f"Injecting {args.scenario}")
         try:
             cleanup = inject(env, args.scenario, job_id, notes)
             if args.scenario == "controller-restart":
-                before_fault = http_json(f"{api}/jobs/{job_id}")
+                before_fault = api.call(f"/jobs/{job_id}")
 
             def finished():
-                current = http_json(f"{api}/jobs/{job_id}")
+                current = api.call(f"/jobs/{job_id}")
                 done = current["status"] in {"COMPLETED", "FAILED", "ABANDONED"}
                 return current if done else None
 
