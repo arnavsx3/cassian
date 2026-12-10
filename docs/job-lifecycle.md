@@ -101,10 +101,11 @@ Recovery records the prior attempt's outcome, chooses the next placement,
 increments the generation within the launch limit, and creates the deterministic
 replacement Job. When the replaced Job is still pending or running, for example
 a hung worker, the reconciler deletes it once the new generation fences it.
-Failed Jobs are kept so their Pods and logs can be inspected. A name conflict is accepted only if the existing Job's Cassian
-identity labels match. In Kubernetes mode neither the API nor the controller
-rewrites job records at startup. Workers keep running while the controller
-restarts, so the reconciler loop recovers each attempt from its Kubernetes Job.
+Failed Jobs are kept so their Pods and logs can be inspected. A name conflict
+is accepted only if the existing Job's Cassian identity labels match. In
+Kubernetes mode neither the API nor the controller rewrites job records at
+startup. Workers keep running while the controller restarts, so the reconciler
+loop recovers each attempt from its Kubernetes Job.
 
 ## Core invariants
 
