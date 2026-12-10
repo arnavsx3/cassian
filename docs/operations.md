@@ -251,6 +251,21 @@ To run drills from Jenkins, use **Build with Parameters**, untick
 `RELEASE_ENABLED`, tick `RUN_DRILLS`, and choose `DRILL_SCENARIO`. The build
 archives the reports; commit them to `reports/drills/` to keep them.
 
+## Cost comparison
+
+Run the same trip job twice, once `on_demand_only` and once `spot_preferred`
+with a FIS interruption, then price both:
+
+```bash
+uv run python scripts/cost_report.py --on-demand JOB-AAAA --spot JOB-BBBB
+```
+
+The script reads both job records, prices each attempt's measured runtime at
+the On-Demand rate from the AWS Price List API or at the mean Spot price over
+the attempt's window, and writes `reports/cost/<date>.md` with the saving. It
+counts worker node time only; the control plane, system nodes and storage are
+the same for both runs.
+
 ## Tear down
 
 Finish or abandon running jobs, stop the port forwards and the Jenkins agent,

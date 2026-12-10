@@ -68,6 +68,23 @@ flowchart TB
 [Architecture](docs/architecture.md) covers the job lifecycle, the recovery
 rules and the security model.
 
+## What went wrong
+
+The October demo only exercised the clean path: a graceful drain where the
+worker always got SIGTERM. A code review in December found that the less tidy
+paths were broken:
+
+| Problem | Effect | Fix |
+| --- | --- | --- |
+| The controller rewrote every running job's status on startup | Every release marked live jobs as recovering and counted recoveries that never happened | Startup changes nothing; the reconciler recovers from Kubernetes state |
+| Spot interruptions were detected from the Job's failure reason, which Kubernetes never sets to anything Spot-related | A node lost without a graceful drain was not counted, so the job never moved to On-Demand | Read the Pod's `DisruptionTarget` condition, reason and exit code |
+| Spot interruptions used up the launch budget | A job allowed several interruptions failed before it reached On-Demand | Only failures spend the budget |
+| A Pod waiting for a node counted as running | Capacity shortages caused a replacement every 90 s | Only a `Running` Pod is running; pending attempts time out after 10 minutes and move to On-Demand |
+| Two controller replicas with no leader election | Both could recover the same attempt | One controller, `Recreate` rollouts |
+
+All of these have tests. The [failure drills](docs/operations.md#failure-drills)
+check them on a real cluster.
+
 ## Recovery, step by step
 
 Screenshots from the first drain test, on 2026-10-10.

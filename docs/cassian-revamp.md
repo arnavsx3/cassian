@@ -109,6 +109,7 @@ scenario fires its expected alert by email.
 
 ## Phase 4: Cost evidence and the story
 
+- [x] Add `scripts/cost_report.py`, which prices each attempt as described below.
 - [ ] Run the same real workload twice: once `on_demand_only`, once
       `spot_preferred` with a FIS interruption. Price each run from measured
       node runtime, Spot price history (`aws ec2 describe-spot-price-history`)
@@ -117,7 +118,7 @@ scenario fires its expected alert by email.
       the `project=cassian` tag.
 - [ ] Rewrite the README to lead with the results: the drill table, the cost
       comparison, then the architecture and how to run it.
-- [ ] Add a "What went wrong" section covering the December review findings
+- [x] Add a "What went wrong" section covering the December review findings
       and how each was fixed and then proven by a drill.
 - [ ] Write the final resume bullets with the measured numbers.
 
