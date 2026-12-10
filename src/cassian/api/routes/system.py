@@ -25,14 +25,16 @@ async def runtime_config(request: Request) -> dict[str, str | bool]:
     }
 
 
+# These routes scan job state, a blocking call, so they are plain functions and
+# FastAPI runs them in its threadpool rather than on the event loop.
 @router.get("/overview", response_model=FleetOverview)
-async def fleet_overview(request: Request) -> FleetOverview:
+def fleet_overview(request: Request) -> FleetOverview:
     controller = request.app.state.job_controller
     return build_fleet_overview(controller.list_jobs())
 
 
 @router.get("/metrics", include_in_schema=False)
-async def prometheus_metrics(request: Request) -> Response:
+def prometheus_metrics(request: Request) -> Response:
     controller = request.app.state.job_controller
     payload, media_type = request.app.state.prometheus_metrics.render(
         controller.list_jobs()

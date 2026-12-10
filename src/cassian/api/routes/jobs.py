@@ -25,13 +25,15 @@ async def create_job(request: Request, payload: JobCreate) -> JobView:
         ) from exc
 
 
+# Routes that only call blocking state methods are plain functions, so FastAPI
+# runs them in its threadpool rather than on the event loop.
 @router.get("/jobs", response_model=list[JobView])
-async def list_jobs(request: Request) -> list[JobView]:
+def list_jobs(request: Request) -> list[JobView]:
     return request.app.state.job_controller.list_jobs()
 
 
 @router.post("/jobs/{job_id}/abandon", response_model=JobView)
-async def abandon_job(
+def abandon_job(
     request: Request,
     job_id: str,
     payload: JobAbandon,
@@ -47,7 +49,7 @@ async def abandon_job(
 
 
 @router.get("/jobs/{job_id}", response_model=JobView)
-async def get_job(request: Request, job_id: str) -> JobView:
+def get_job(request: Request, job_id: str) -> JobView:
     job = request.app.state.job_controller.get_job(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found")

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import UTC, datetime
 
@@ -38,7 +39,10 @@ class JobController:
         execution_policy: ExecutionPolicy = ExecutionPolicy.SPOT_PREFERRED,
         max_spot_interruptions: int = 2,
     ) -> JobView:
-        job = self.state.create_job(
+        # State and Kubernetes calls block on network I/O, so they run in a
+        # worker thread instead of stalling the API's event loop.
+        job = await asyncio.to_thread(
+            self.state.create_job,
             total_records=total_records,
             chunk_size=chunk_size,
             required_vcpus=required_vcpus,
@@ -48,16 +52,16 @@ class JobController:
         )
 
         try:
-            job = self.state.mark_queued(job.job_id)
+            job = await asyncio.to_thread(self.state.mark_queued, job.job_id)
 
             if self.enqueue_jobs:
                 await self.job_queue.enqueue(job.job_id)
                 return job
 
-            return self._launch_worker(job.job_id)
+            return await asyncio.to_thread(self._launch_worker, job.job_id)
         except Exception:
             logger.exception("Failed to submit job %s", job.job_id)
-            self.state.mark_submission_failed(job.job_id)
+            await asyncio.to_thread(self.state.mark_submission_failed, job.job_id)
             raise
 
     async def restore_jobs(self) -> None:

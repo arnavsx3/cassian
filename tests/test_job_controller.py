@@ -1,3 +1,6 @@
+import asyncio
+import time
+
 import pytest
 
 from cassian.controller.job_controller import JobController
@@ -27,3 +30,36 @@ def test_abandonment_fences_an_existing_worker_without_a_termination_hook(tmp_pa
     assert abandoned.worker_generation > job.worker_generation
     with pytest.raises(WorkerFencedError):
         state.advance_job(job.job_id, worker_generation=job.worker_generation)
+
+
+class SlowRepository(FileJobRepository):
+    """Blocks like a network round trip to DynamoDB."""
+
+    def create(self, job):
+        time.sleep(0.2)
+        return super().create(job)
+
+
+@pytest.mark.asyncio
+async def test_job_submission_does_not_block_the_event_loop(tmp_path) -> None:
+    state = AppState(job_repository=SlowRepository(tmp_path))
+    controller = JobController(state=state, job_queue=InMemoryJobQueue())
+    ticks = 0
+
+    async def tick() -> None:
+        nonlocal ticks
+        while True:
+            ticks += 1
+            await asyncio.sleep(0.01)
+
+    ticker = asyncio.create_task(tick())
+    job = await controller.submit_job(
+        total_records=1_000,
+        chunk_size=100,
+        required_vcpus=1,
+        required_memory_gib=1.0,
+    )
+    ticker.cancel()
+
+    assert job.status == JobStatus.QUEUED
+    assert ticks >= 5
