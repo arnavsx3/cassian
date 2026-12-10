@@ -113,31 +113,6 @@ class AppState:
         job.status = JobStatus.QUEUED
         return self.job_repository.save(job)
 
-    def mark_spot_interruption(
-        self,
-        job_id: str,
-        *,
-        worker_generation: int,
-        action: str,
-        now: datetime | None = None,
-    ) -> JobView:
-        job = self._require_worker_generation(job_id, worker_generation)
-
-        if job.status == JobStatus.COMPLETED:
-            raise WorkerFencedError(f"Job {job_id} already completed")
-
-        job.status = JobStatus.INTERRUPTING
-        job.spot_interruption_count += 1
-        job.last_spot_interruption_at = now or datetime.now(UTC)
-        job.last_spot_interruption_action = action
-        self._finish_current_attempt(
-            job,
-            status=AttemptStatus.INTERRUPTED,
-            ended_at=job.last_spot_interruption_at,
-            reason=action,
-        )
-        return self.job_repository.save(job)
-
     def mark_worker_interruption(
         self,
         job_id: str,
@@ -146,19 +121,25 @@ class AppState:
         action: str,
         now: datetime | None = None,
     ) -> JobView:
-        """Record a signal-driven worker stop before Kubernetes evicts its Pod.
+        """Record that the current attempt was stopped from outside.
 
-        Spot attempts increment the interruption counter so the next attempt can
-        obey the configured fallback policy. On-Demand attempts remain
-        interruptions, but must not be misclassified as Spot events.
+        The worker calls this after SIGTERM, and the controller calls it when
+        Kubernetes reports a disrupted Pod. Spot attempts increment the
+        interruption counter so the next attempt can obey the configured
+        fallback policy. On-Demand attempts remain interruptions, but must not
+        be misclassified as Spot events. Recording the same attempt twice
+        changes nothing, so a SIGTERM seen by both is counted once.
         """
 
         job = self._require_worker_generation(job_id, worker_generation)
         if job.status == JobStatus.COMPLETED:
             raise WorkerFencedError(f"Job {job_id} already completed")
 
-        interrupted_at = now or datetime.now(UTC)
         attempt = self._current_attempt(job)
+        if attempt is not None and attempt.status == AttemptStatus.INTERRUPTED:
+            return job
+
+        interrupted_at = now or datetime.now(UTC)
         if attempt is not None and attempt.placement == ExecutionPlacement.SPOT:
             job.spot_interruption_count += 1
             job.last_spot_interruption_at = interrupted_at

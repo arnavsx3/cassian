@@ -3,7 +3,10 @@ from datetime import timedelta
 
 from cassian.controller.kubernetes_reconciler import KubernetesReconciler
 from cassian.infra.kubernetes_launcher import build_in_cluster_kubernetes_client
-from cassian.infra.kubernetes_status import KubernetesJobInspector
+from cassian.infra.kubernetes_status import (
+    KubernetesJobInspector,
+    build_in_cluster_pod_client,
+)
 from cassian.runtime import build_runtime
 
 
@@ -27,6 +30,7 @@ async def run_controller() -> None:
         inspector=KubernetesJobInspector(
             build_in_cluster_kubernetes_client(),
             namespace=runtime.settings.kubernetes_namespace,
+            pod_client=build_in_cluster_pod_client(),
         ),
         stale_after=stale_after,
     )

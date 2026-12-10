@@ -72,9 +72,15 @@ The Job launcher treats a name conflict as successful only after checking the
 existing Job's Cassian identity labels. This makes a repeated control-plane
 request idempotent without silently adopting another workload's Job.
 
-The reconciler consumes a read-only Job-status adapter. It distinguishes a
-confirmed Spot interruption from an ordinary workload failure before selecting
-the replacement placement; worker pods do not receive Kubernetes API tokens.
+The reconciler consumes a read-only Job and Pod status adapter. A failed Job's
+own reason, such as `BackoffLimitExceeded`, does not say why its Pod stopped, so
+the adapter also reads the attempt's Pods. A `DisruptionTarget` condition, a
+Pod reason such as `Evicted` or `NodeShutdown`, the worker's SIGTERM exit code
+143, or a Pod that was deleted marks the attempt as disrupted rather than
+failed. A disrupted Spot attempt counts towards the Spot interruption limit
+whether or not the worker managed to record its SIGTERM; a SIGTERM seen by both
+the worker and the reconciler is counted once. Worker pods do not receive
+Kubernetes API tokens.
 
 When Kubernetes execution mode is selected, the control plane chooses placement
 directly from the job's operational policy, records the generation-scoped
@@ -121,8 +127,9 @@ Job IDs belong in logs and traces, not metric labels.
 - Pods access DynamoDB or S3 through separate least-privilege IRSA roles.
 - No AWS credentials are committed to the repository, images, or Helm values.
 - The API service account can mutate only Cassian Jobs in its namespace.
-- The reconciler has the same namespace-scoped Job permission; the worker
-  service account is deliberately excluded from Kubernetes RBAC.
+- The reconciler has the same namespace-scoped Job permission and can also
+  get and list Pods in its namespace; the worker service account is
+  deliberately excluded from Kubernetes RBAC.
 - Worker containers run without Kubernetes API write access.
 - Helm exposes the worker's IRSA annotation, Spot/On-Demand node selectors,
   Spot tolerations, and checkpoint termination grace period as deployment values.

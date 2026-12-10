@@ -7,9 +7,10 @@ from datetime import UTC, datetime, timedelta
 
 from cassian.controller.job_controller import JobController
 from cassian.domain.models import JobStatus, JobView
-from cassian.infra.kubernetes_jobs import kubernetes_job_name
+from cassian.infra.kubernetes_jobs import kubernetes_job_name, worker_pod_selector
 from cassian.infra.kubernetes_status import (
     KubernetesJobInspector,
+    KubernetesJobObservation,
     KubernetesJobState,
 )
 from cassian.services.job_repository import JobRepositoryConflictError
@@ -49,25 +50,28 @@ class KubernetesReconciler:
                 name=kubernetes_job_name(
                     job_id=job.job_id,
                     generation=job.worker_generation,
-                )
+                ),
+                pod_selector=worker_pod_selector(
+                    job_id=job.job_id,
+                    generation=job.worker_generation,
+                ),
             )
             recovery = self._recovery_request(
                 job=job,
-                state=observation.state,
-                reason=observation.reason,
+                observation=observation,
                 now=current_time,
             )
             if recovery is None:
                 continue
 
-            reason, confirmed_spot_interruption = recovery
+            reason, disrupted = recovery
             try:
                 replacements.append(
                     self.controller.recover_attempt(
                         job_id=job.job_id,
                         expected_generation=job.worker_generation,
                         reason=reason,
-                        confirmed_spot_interruption=confirmed_spot_interruption,
+                        disrupted=disrupted,
                         now=current_time,
                     )
                 )
@@ -90,19 +94,20 @@ class KubernetesReconciler:
         self,
         *,
         job: JobView,
-        state: KubernetesJobState,
-        reason: str | None,
+        observation: KubernetesJobObservation,
         now: datetime,
     ) -> tuple[str, bool] | None:
+        """Return the recovery reason and whether the attempt was disrupted."""
+        state = observation.state
         if state == KubernetesJobState.MISSING:
             return ("Kubernetes Job is missing", False)
+
         if state == KubernetesJobState.FAILED:
-            failure_reason = reason or "Kubernetes Job failed"
-            confirmed_spot_interruption = self._is_spot_interruption(
-                job=job,
-                reason=failure_reason,
+            return (
+                observation.reason or "Kubernetes Job failed",
+                observation.disrupted,
             )
-            return (failure_reason, confirmed_spot_interruption)
+
         # A Pending Job has not started its worker, so it cannot heartbeat yet.
         # Treating its launch request as a heartbeat causes capacity shortages to
         # churn through recovery attempts before the scheduler can place it.
@@ -110,22 +115,5 @@ class KubernetesReconciler:
             last_signal = job.worker_heartbeat_at or job.worker_launch_requested_at
             if last_signal is not None and last_signal <= now - self.stale_after:
                 return ("Worker heartbeat exceeded the configured timeout", False)
-        return None
 
-    @staticmethod
-    def _is_spot_interruption(*, job: JobView, reason: str) -> bool:
-        active_attempt = next(
-            (
-                attempt
-                for attempt in reversed(job.attempts)
-                if attempt.generation == job.worker_generation
-            ),
-            None,
-        )
-        if active_attempt is None or active_attempt.placement.value != "spot":
-            return False
-        normalized_reason = reason.lower()
-        return any(
-            signal in normalized_reason
-            for signal in ("spotinterruption", "preempt", "evict")
-        )
+        return None

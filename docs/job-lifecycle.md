@@ -78,8 +78,12 @@ interruption, and exiting non-zero so Kubernetes does not report success.
 The controller's `KubernetesReconciler` reads persisted jobs and Kubernetes Job
 status. It recovers missing/failed Jobs and running workers with stale heartbeats.
 Pending Jobs are allowed to wait for capacity without being treated as stale.
-Failure classification checks both the Kubernetes reason and the active attempt's
-placement before counting a Spot interruption.
+Failure classification reads the failed attempt's Pods. An outside disruption
+(a `DisruptionTarget` condition, an eviction or node-shutdown Pod reason, the
+worker's SIGTERM exit code 143, or a deleted Pod) records the attempt as
+`interrupted`; anything else records it as `failed`. Only a disrupted Spot
+attempt counts as a Spot interruption, and an interruption the worker already
+recorded after SIGTERM is not counted again.
 
 Recovery records the prior attempt's outcome, chooses the next placement,
 increments the generation within the launch limit, and creates the deterministic

@@ -29,6 +29,11 @@ def kubernetes_job_name(*, job_id: str, generation: int) -> str:
     return f"{name[:prefix_length].rstrip('-')}-{suffix}"
 
 
+def worker_pod_selector(*, job_id: str, generation: int) -> str:
+    """Select the Pods of one Cassian attempt by its identity labels."""
+    return f"cassian.io/job-id={job_id},cassian.io/generation={generation}"
+
+
 class KubernetesJobManifestBuilder:
     """Creates worker Job manifests without importing a Kubernetes client."""
 

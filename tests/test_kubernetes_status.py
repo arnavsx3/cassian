@@ -1,4 +1,6 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+import pytest
 
 from cassian.infra.kubernetes_status import (
     KubernetesJobInspector,
@@ -25,6 +27,39 @@ class Job:
     status: Status
 
 
+@dataclass
+class Terminated:
+    exit_code: int
+
+
+@dataclass
+class ContainerState:
+    terminated: Terminated | None = None
+
+
+@dataclass
+class ContainerStatus:
+    state: ContainerState
+
+
+@dataclass
+class PodStatus:
+    phase: str = "Failed"
+    reason: str | None = None
+    conditions: list[Condition] = field(default_factory=list)
+    container_statuses: list[ContainerStatus] = field(default_factory=list)
+
+
+@dataclass
+class Pod:
+    status: PodStatus
+
+
+@dataclass
+class PodList:
+    items: list[Pod]
+
+
 class NotFound(Exception):
     status = 404
 
@@ -39,6 +74,31 @@ class StubClient:
         if isinstance(self.result, Exception):
             raise self.result
         return self.result
+
+
+class StubPodClient:
+    def __init__(self, pods: list[Pod]) -> None:
+        self.pods = pods
+        self.calls: list[tuple[str, str]] = []
+
+    def list_namespaced_pod(self, *, namespace: str, label_selector: str) -> PodList:
+        self.calls.append((namespace, label_selector))
+        return PodList(items=self.pods)
+
+
+def failed_job() -> Job:
+    return Job(
+        status=Status(
+            failed=1,
+            conditions=[
+                Condition(type="Failed", status="True", reason="BackoffLimitExceeded")
+            ],
+        )
+    )
+
+
+def exited(code: int) -> list[ContainerStatus]:
+    return [ContainerStatus(state=ContainerState(terminated=Terminated(code)))]
 
 
 def test_inspector_reports_missing_job() -> None:
@@ -60,45 +120,108 @@ def test_inspector_reports_active_job() -> None:
     assert observation.state == KubernetesJobState.RUNNING
 
 
-def test_inspector_reports_failed_job_and_its_reason() -> None:
+def test_inspector_without_pod_access_reports_failure_as_undisrupted() -> None:
     observation = KubernetesJobInspector(
-        StubClient(
-            Job(
-                status=Status(
+        StubClient(failed_job()), namespace="cassian"
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.state == KubernetesJobState.FAILED
+    assert observation.reason == "BackoffLimitExceeded"
+    assert observation.disrupted is False
+
+
+@pytest.mark.parametrize(
+    "pod,expected_reason",
+    [
+        (
+            Pod(
+                PodStatus(
                     conditions=[
                         Condition(
-                            type="Failed",
+                            type="DisruptionTarget",
                             status="True",
-                            reason="SpotInterruption",
+                            reason="EvictionByEvictionAPI",
+                        )
+                    ],
+                    container_statuses=exited(143),
+                )
+            ),
+            "EvictionByEvictionAPI",
+        ),
+        (
+            Pod(
+                PodStatus(
+                    conditions=[
+                        Condition(
+                            type="DisruptionTarget",
+                            status="True",
+                            reason="DeletionByPodGC",
                         )
                     ]
                 )
-            )
+            ),
+            "DeletionByPodGC",
         ),
-        namespace="cassian",
-    ).inspect(name="cassian-worker-job-1")
+        (Pod(PodStatus(reason="NodeShutdown")), "NodeShutdown"),
+        (Pod(PodStatus(container_statuses=exited(143))), "Worker exited after SIGTERM"),
+    ],
+)
+def test_inspector_reports_pod_disruptions(pod: Pod, expected_reason: str) -> None:
+    pods = StubPodClient([pod])
 
-    assert observation.state == KubernetesJobState.FAILED
-    assert observation.reason == "SpotInterruption"
-
-
-def test_inspector_keeps_workload_failure_separate_from_spot_interruption() -> None:
     observation = KubernetesJobInspector(
-        StubClient(
-            Job(
-                status=Status(
-                    conditions=[
-                        Condition(
-                            type="Failed",
-                            status="True",
-                            reason="Error",
-                        )
-                    ]
-                )
-            )
-        ),
-        namespace="cassian",
-    ).inspect(name="cassian-worker-job-1")
+        StubClient(failed_job()), namespace="cassian", pod_client=pods
+    ).inspect(
+        name="cassian-worker-job-1",
+        pod_selector="cassian.io/job-id=JOB-1,cassian.io/generation=1",
+    )
 
     assert observation.state == KubernetesJobState.FAILED
-    assert observation.reason == "Error"
+    assert observation.disrupted is True
+    assert observation.reason == f"BackoffLimitExceeded: {expected_reason}"
+    assert pods.calls == [
+        ("cassian", "cassian.io/job-id=JOB-1,cassian.io/generation=1")
+    ]
+
+
+def test_inspector_treats_a_failed_job_without_pods_as_disrupted() -> None:
+    observation = KubernetesJobInspector(
+        StubClient(failed_job()), namespace="cassian", pod_client=StubPodClient([])
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.disrupted is True
+    assert observation.reason == (
+        "BackoffLimitExceeded: Pod was deleted before it finished"
+    )
+
+
+@pytest.mark.parametrize("exit_code", [1, 137])
+def test_inspector_keeps_workload_failures_separate_from_disruptions(
+    exit_code: int,
+) -> None:
+    observation = KubernetesJobInspector(
+        StubClient(failed_job()),
+        namespace="cassian",
+        pod_client=StubPodClient([Pod(PodStatus(container_statuses=exited(exit_code)))]),
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.state == KubernetesJobState.FAILED
+    assert observation.reason == "BackoffLimitExceeded"
+    assert observation.disrupted is False
+
+
+def test_inspector_reads_camel_case_pod_mappings() -> None:
+    pod = {
+        "status": {
+            "phase": "Failed",
+            "containerStatuses": [{"state": {"terminated": {"exitCode": 143}}}],
+        }
+    }
+
+    observation = KubernetesJobInspector(
+        StubClient(failed_job()),
+        namespace="cassian",
+        pod_client=StubPodClient([pod]),  # type: ignore[list-item]
+    ).inspect(name="cassian-worker-job-1", pod_selector="cassian.io/job-id=JOB-1")
+
+    assert observation.disrupted is True

@@ -22,6 +22,7 @@ async def test_controller_restart_leaves_running_jobs_untouched(
     monkeypatch.setattr(
         runner, "build_in_cluster_kubernetes_client", lambda: object()
     )
+    monkeypatch.setattr(runner, "build_in_cluster_pod_client", lambda: object())
     settings = Settings(
         worker_execution_mode="kubernetes",
         job_backend="filesystem",

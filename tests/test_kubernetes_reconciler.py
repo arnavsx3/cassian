@@ -3,9 +3,26 @@ from types import SimpleNamespace
 
 import pytest
 
+from cassian.controller.job_controller import JobController
 from cassian.controller.kubernetes_reconciler import KubernetesReconciler
-from cassian.domain.models import ExecutionPlacement, JobAttempt, JobView
-from cassian.infra.kubernetes_status import KubernetesJobState
+from cassian.controller.worker_dispatcher import WorkerLaunchResult
+from cassian.domain.models import (
+    AttemptStatus,
+    ExecutionPlacement,
+    JobAttempt,
+    JobView,
+)
+from cassian.infra.job_repositories import FileJobRepository
+from cassian.infra.kubernetes_status import (
+    KubernetesJobObservation,
+    KubernetesJobState,
+)
+from cassian.infra.queueing import InMemoryJobQueue
+from cassian.services.job_state import AppState
+
+
+def observed(state: KubernetesJobState, **kwargs) -> KubernetesJobObservation:
+    return KubernetesJobObservation(state, **kwargs)
 
 
 def test_pending_worker_is_not_recovered_before_it_can_heartbeat() -> None:
@@ -13,13 +30,12 @@ def test_pending_worker_is_not_recovered_before_it_can_heartbeat() -> None:
     job = JobView.new(total_records=100_000, chunk_size=50_000)
     job.worker_generation = 1
     job.worker_launch_requested_at = now - timedelta(minutes=10)
-
     reconciler = SimpleNamespace(stale_after=timedelta(seconds=90))
+
     recovery = KubernetesReconciler._recovery_request(
         reconciler,  # type: ignore[arg-type]
         job=job,
-        state=KubernetesJobState.PENDING,
-        reason=None,
+        observation=observed(KubernetesJobState.PENDING),
         now=now,
     )
 
@@ -31,40 +47,155 @@ def test_running_worker_with_stale_heartbeat_is_recovered() -> None:
     job = JobView.new(total_records=100_000, chunk_size=50_000)
     job.worker_generation = 1
     job.worker_heartbeat_at = now - timedelta(minutes=10)
-
     reconciler = SimpleNamespace(stale_after=timedelta(seconds=90))
+
     recovery = KubernetesReconciler._recovery_request(
         reconciler,  # type: ignore[arg-type]
         job=job,
-        state=KubernetesJobState.RUNNING,
-        reason=None,
+        observation=observed(KubernetesJobState.RUNNING),
         now=now,
     )
 
     assert recovery == ("Worker heartbeat exceeded the configured timeout", False)
 
 
-@pytest.mark.parametrize(
-    "placement,reason,confirmed",
-    [
-        (ExecutionPlacement.SPOT, "SpotInterruption", True),
-        (ExecutionPlacement.SPOT, "Error", False),
-        (ExecutionPlacement.ON_DEMAND, "Evicted", False),
-    ],
-)
-def test_failed_job_classification_uses_both_reason_and_attempt_placement(
-    placement, reason, confirmed
-):
+@pytest.mark.parametrize("disrupted", [True, False])
+def test_failed_job_recovery_carries_the_pod_disruption_flag(disrupted) -> None:
     now = datetime(2026, 1, 1, tzinfo=UTC)
     job = JobView.new(total_records=100_000, chunk_size=50_000)
     job.worker_generation = 1
-    job.attempts = [JobAttempt(generation=1, placement=placement, requested_at=now)]
+    job.attempts = [
+        JobAttempt(generation=1, placement=ExecutionPlacement.SPOT, requested_at=now)
+    ]
     reconciler = KubernetesReconciler(
-        controller=SimpleNamespace(),
-        inspector=SimpleNamespace(),
+        controller=SimpleNamespace(),  # type: ignore[arg-type]
+        inspector=SimpleNamespace(),  # type: ignore[arg-type]
         stale_after=timedelta(seconds=90),
     )
 
     assert reconciler._recovery_request(
-        job=job, state=KubernetesJobState.FAILED, reason=reason, now=now
-    ) == (reason, confirmed)
+        job=job,
+        observation=observed(
+            KubernetesJobState.FAILED,
+            reason="BackoffLimitExceeded",
+            disrupted=disrupted,
+        ),
+        now=now,
+    ) == ("BackoffLimitExceeded", disrupted)
+
+
+class StubDispatcher:
+    def __init__(self) -> None:
+        self.launches: list[tuple[int, ExecutionPlacement]] = []
+
+    def select_placement(self, *, job: JobView) -> ExecutionPlacement:
+        return job.next_execution_placement()
+
+    def dispatch(self, *, job, worker_generation, placement) -> WorkerLaunchResult:
+        self.launches.append((worker_generation, placement))
+        return WorkerLaunchResult(
+            external_id=f"job-{worker_generation}/uid", placement=placement
+        )
+
+
+class StubInspector:
+    def __init__(self, observation: KubernetesJobObservation) -> None:
+        self.observation = observation
+
+    def inspect(self, *, name: str, pod_selector: str | None = None):
+        return self.observation
+
+
+def launched_spot_job(tmp_path):
+    state = AppState(job_repository=FileJobRepository(tmp_path))
+    dispatcher = StubDispatcher()
+    controller = JobController(
+        state=state,
+        job_queue=InMemoryJobQueue(),
+        worker_dispatcher=dispatcher,
+        enqueue_jobs=False,
+    )
+    job = state.create_job(total_records=1_000, chunk_size=100)
+    job = controller._launch_worker(job.job_id)
+    state.mark_running(job.job_id, worker_generation=job.worker_generation)
+    return state, controller, dispatcher, job
+
+
+def reconcile_once(controller, observation) -> None:
+    KubernetesReconciler(
+        controller=controller,
+        inspector=StubInspector(observation),  # type: ignore[arg-type]
+        stale_after=timedelta(seconds=90),
+    ).reconcile()
+
+
+def test_sigterm_and_pod_disruption_count_one_spot_interruption(tmp_path) -> None:
+    state, controller, _, job = launched_spot_job(tmp_path)
+    state.mark_worker_interruption(
+        job.job_id,
+        worker_generation=job.worker_generation,
+        action="Worker received SIGTERM before Kubernetes eviction",
+    )
+
+    reconcile_once(
+        controller,
+        observed(
+            KubernetesJobState.FAILED,
+            reason="BackoffLimitExceeded: EvictionByEvictionAPI",
+            disrupted=True,
+        ),
+    )
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.spot_interruption_count == 1
+    assert recovered.attempts[0].status == AttemptStatus.INTERRUPTED
+    assert recovered.attempts[-1].placement == ExecutionPlacement.SPOT
+
+
+def test_disruption_without_sigterm_still_counts_as_spot_interruption(
+    tmp_path,
+) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+
+    reconcile_once(
+        controller,
+        observed(
+            KubernetesJobState.FAILED,
+            reason="BackoffLimitExceeded: Pod was deleted before it finished",
+            disrupted=True,
+        ),
+    )
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.spot_interruption_count == 1
+    assert recovered.attempts[0].status == AttemptStatus.INTERRUPTED
+    assert dispatcher.launches[-1] == (2, ExecutionPlacement.SPOT)
+
+
+def test_repeated_spot_disruptions_fall_back_to_on_demand(tmp_path) -> None:
+    state, controller, dispatcher, job = launched_spot_job(tmp_path)
+    disruption = observed(
+        KubernetesJobState.FAILED,
+        reason="BackoffLimitExceeded: DeletionByPodGC",
+        disrupted=True,
+    )
+
+    reconcile_once(controller, disruption)
+    reconcile_once(controller, disruption)
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.spot_interruption_count == 2
+    assert dispatcher.launches[-1] == (3, ExecutionPlacement.ON_DEMAND)
+
+
+def test_workload_failure_is_not_a_spot_interruption(tmp_path) -> None:
+    state, controller, _, job = launched_spot_job(tmp_path)
+
+    reconcile_once(
+        controller,
+        observed(KubernetesJobState.FAILED, reason="BackoffLimitExceeded"),
+    )
+
+    recovered = state.get_job(job.job_id)
+    assert recovered.spot_interruption_count == 0
+    assert recovered.attempts[0].status == AttemptStatus.FAILED

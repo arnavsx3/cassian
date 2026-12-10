@@ -84,16 +84,22 @@ class JobController:
         job_id: str,
         expected_generation: int,
         reason: str,
-        confirmed_spot_interruption: bool,
+        disrupted: bool,
         now: datetime | None = None,
     ) -> JobView:
-        """Finish one fenced attempt and launch its deterministic replacement."""
+        """Finish one fenced attempt and launch its deterministic replacement.
+
+        ``disrupted`` means Kubernetes stopped the attempt's Pod from outside.
+        The attempt is then recorded as interrupted, and a Spot attempt counts
+        towards the job's Spot interruption limit. If the worker already
+        recorded the interruption after SIGTERM, it is not counted again.
+        """
         if self.enqueue_jobs or self.worker_dispatcher is None:
             raise RuntimeError("Direct worker dispatch is not configured")
 
         current_time = now or datetime.now(UTC)
-        if confirmed_spot_interruption:
-            self.state.mark_spot_interruption(
+        if disrupted:
+            self.state.mark_worker_interruption(
                 job_id,
                 worker_generation=expected_generation,
                 action=reason,
