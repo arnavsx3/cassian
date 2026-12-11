@@ -20,7 +20,7 @@ committed report that produced it.
 
 - **No lost work.** The latest [Jenkins run](reports/ci/2026-12-11-jenkins-build-70.md)
   passed all six failure scenarios, including the handler-driven notice test
-  and a chaos job with three mid-chunk kills. Its replacement workers came up
+  and a chaos job with [three mid-chunk kills](reports/drills/2026-12-11-1033-chaos.md). Its replacement workers came up
   in [14.5 to 33.7 s](reports/ci/2026-12-11-jenkins-build-70.md), with no
   missing or repeated chunks. Earlier Spot termination runs also passed
   ([evidence](docs/evidence.md)).
@@ -49,8 +49,7 @@ is recorded in [build 53](reports/ci/2026-12-10-jenkins-build-53.md).
 | [Notice delivered through the handler's metadata mock](reports/drills/2026-12-11-1030-spot-notice.md) | 33.7 s, on On-Demand | 0 | Handler drained the node; worker stopped on SIGTERM |
 | [Three random mid-chunk worker kills](reports/drills/2026-12-11-1033-chaos.md) | 14.5 s, 22.5 s, 19.6 s | 0 | All kills recovered; checksum matches |
 
-On the real workload, 68 files holding 2,964,624 January 2024 taxi trips, two
-node-termination drills recovered in
+On the January 2024 NYC taxi workload, node-termination drills recovered in
 [27.3 s](reports/drills/2026-12-10-2223-node-termination.md) and
 [37.8 s](reports/drills/2026-12-11-0038-node-termination.md), and both outputs
 were byte-identical to a single uninterrupted pass. The other two suite runs
@@ -58,12 +57,12 @@ are listed in the [evidence log](docs/evidence.md).
 
 ### Cost
 
-Priced from measured runtime, the AWS Price List and Spot price history
+Priced from measured runtime, the [AWS Price List and Spot price history](reports/cost/2026-12-10-2234.md)
 (`m7i-flex.large`: $0.0958/h On-Demand, $0.035 to $0.036/h Spot), worker nodes only:
 
 | Run of the 68-file taxi job | Worker cost | Saving |
 | --- | --- | --- |
-| On-Demand only | $0.00586 | baseline |
+| [On-Demand only](reports/cost/2026-12-10-2234.md) | $0.00586 | baseline |
 | [Spot, not interrupted](reports/cost/2026-12-10-2234.md) | $0.00217 | **63%** |
 | [Spot lost after 29 s, finished on On-Demand](reports/cost/2026-12-10-2233.md) | $0.00536 | 8.7% |
 | [Spot lost after 20 s, finished on On-Demand](reports/cost/2026-12-11-0748.md) | $0.00553 | 5.8% |
@@ -75,7 +74,7 @@ interrupted later keeps more of its Spot time.
 ### Alerting
 
 With the controller scaled to zero, `CassianControllerDown` fired after its
-5-minute window. Alertmanager published it to SNS through its IRSA role, and
+[5-minute window](reports/alerts/2026-12-10-2336-controller-down.md). Alertmanager published it to SNS through its IRSA role, and
 SNS reported the email delivered with no failures
 ([report](reports/alerts/2026-12-10-2336-controller-down.md)).
 
@@ -232,10 +231,9 @@ uv run ruff check .
 <details>
 <summary>The first recovery demonstration, October 2026</summary>
 
-Screenshots from the first drain test, on a manually built cluster. One Spot
-node and two On-Demand nodes; generation 1 ran on Spot and had written 1,561
-checkpoints when the Spot node was drained, and generation 2 resumed on
-On-Demand from the last checkpoint.
+Screenshots from the first drain test on a manually built cluster. A worker
+ran on Spot, wrote checkpoints, and resumed on On-Demand after the Spot node
+was drained.
 
 ![EKS nodes labelled by capacity](docs/images/demo/01-cluster-capacity.png)
 
