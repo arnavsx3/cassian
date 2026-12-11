@@ -227,31 +227,6 @@ uv run ruff check .
   destroyed.
 - [Decisions](docs/decisions/README.md): architecture decision records.
 
-<details>
-<summary>The first recovery demonstration, October 2026</summary>
-
-Screenshots from the first drain test on a manually built cluster. A worker
-ran on Spot, wrote checkpoints, and resumed on On-Demand after the Spot node
-was drained.
-
-![EKS nodes labelled by capacity](docs/images/demo/01-cluster-capacity.png)
-
-<p align="center">
-  <img src="docs/images/demo/02-spot-job-before-drain.png" alt="First-generation Kubernetes Job running on Spot" width="49%">
-  <img src="docs/images/demo/03-spot-worker-before-drain.png" alt="First-generation worker Pod running on the Spot node" width="49%">
-</p>
-
-![Controlled drain of the Spot node](docs/images/demo/05-drain-spot-node.png)
-
-<p align="center">
-  <img src="docs/images/demo/06-fallback-job.png" alt="Failed Spot generation followed by running On-Demand generation" width="49%">
-  <img src="docs/images/demo/07-fallback-worker.png" alt="Fallback worker running on an On-Demand node" width="49%">
-</p>
-
-![Combined recovery API output](docs/images/demo/08-recovery-api-output.png)
-
-</details>
-
 ## License
 
 This is a portfolio project. Add a license before redistributing it or
