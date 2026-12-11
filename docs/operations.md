@@ -262,12 +262,13 @@ interruption, which shows the SIGTERM path ran. AWS does not accept
 `aws.ec2` events through EventBridge `PutEvents`, so the mock is the closest
 test of the notice without FIS.
 
-**chaos.** One checksum job of 100,000,000 records in 5,000,000-record chunks
+**chaos.** One checksum job of 400,000,000 records in 20,000,000-record chunks
 runs with no pause between chunks, so the worker is almost always inside a
-chunk. Each time a worker is running, the drill waits a random 3 to 15 seconds
+chunk. Each time a worker is running, the drill waits a random 1 to 6 seconds
 and kills it: a Spot worker by terminating its instance or force-deleting its
 Pod, an On-Demand worker only by force-deleting its Pod, because those nodes
-also run the API, the controller and monitoring. The job allows two Spot
+also run the API, the controller and monitoring. A kill that lands after its
+attempt has ended is dropped and noted in the report. The job allows two Spot
 interruptions, so later generations run on On-Demand. The report lists each
 kill with the work in flight and the replacement time, and the random seed:
 

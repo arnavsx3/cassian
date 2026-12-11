@@ -337,15 +337,25 @@ def run_chaos(args: argparse.Namespace) -> ChaosResult:
             delay = rng.uniform(args.min_delay, args.max_delay)
             drill.log(f"Generation {generation} is running; killing it in {delay:.1f} s")
             time.sleep(delay)
-            job = current()
-            if job["status"] != "RUNNING" or job["worker_generation"] != generation:
-                notes.append(f"Generation {generation} ended before kill {index}.")
-                break
             placement = next(a["placement"] for a in job["attempts"]
                              if a["generation"] == generation)
             method = choose_method(rng, placement)
             injected_at = datetime.now(UTC)
             action = kill(env, method, pod)
+            job_after_kill = current()
+            attempt = next(
+                (a for a in job_after_kill["attempts"] if a["generation"] == generation),
+                None,
+            )
+            ended_at = drill.parse_time(attempt.get("ended_at")) if attempt else None
+            if ended_at is not None and ended_at <= injected_at:
+                note = (
+                    f"Dropped kill {index}: generation {generation} had ended at "
+                    f"{ended_at.isoformat()} before the kill was injected."
+                )
+                notes.append(note)
+                drill.log(note)
+                break
             drill.log(f"Kill {index}: {method} on generation {generation} ({placement})")
             notes.append(f"Kill {index}: {action}.")
             faults.append(Fault(
@@ -399,14 +409,14 @@ def run_chaos(args: argparse.Namespace) -> ChaosResult:
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--faults", type=int, default=3, help="Workers to kill.")
     parser.add_argument("--seed", type=int, help="Random seed; recorded in the report.")
-    parser.add_argument("--min-delay", type=float, default=3.0,
+    parser.add_argument("--min-delay", type=float, default=1.0,
                         help="Shortest wait, once a worker runs, before killing it.")
-    parser.add_argument("--max-delay", type=float, default=15.0,
+    parser.add_argument("--max-delay", type=float, default=6.0,
                         help="Longest wait, once a worker runs, before killing it.")
     parser.add_argument("--spot-limit", type=int, default=2,
                         help="Spot interruptions the job allows before On-Demand.")
-    parser.add_argument("--chaos-records", dest="chaos_records", type=int, default=100_000_000)
-    parser.add_argument("--chaos-chunk-size", dest="chaos_chunk_size", type=int, default=5_000_000,
+    parser.add_argument("--chaos-records", dest="chaos_records", type=int, default=400_000_000)
+    parser.add_argument("--chaos-chunk-size", dest="chaos_chunk_size", type=int, default=20_000_000,
                         help="Long chunks make a random kill land mid-chunk.")
 
 
