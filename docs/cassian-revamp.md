@@ -25,20 +25,21 @@ end, each of these statements must be true and backed by a committed report:
 `N` and every recovery time come from the reports. No number is written down
 before a drill measures it.
 
-### Measured bullets (2026-12-10)
+### Measured bullets (2026-12-11)
 
 - Built a self-healing batch platform on Amazon EKS that runs jobs on EC2 Spot
-  and resumes them from S3 checkpoints; when a Spot instance was terminated
-  without warning, a replacement was running on On-Demand in 26 s with zero
-  lost or repeated work, verified by checksum.
+  and resumes them from S3 checkpoints; in 14 failure drills, including Spot
+  instances terminated without warning, every interrupted job finished on
+  On-Demand with zero lost or repeated work, verified by checksum, with a replacement running
+  in 13.5 to 38.5 s.
 - Measured a 63% worker compute saving against On-Demand on a 3-million-trip
-  NYC taxi job, priced from AWS Spot price history; an early interruption cut
-  the saving to 8.7%, and the resumed output was byte-identical to a single
-  pass.
-- Wrote scripted failure drills (node termination, drain, Pod kill, controller
-  restart) that produce recovery-time reports, with Terraform-provisioned
-  infrastructure, Jenkins CI with Trivy gating, Argo CD GitOps, and
-  Prometheus alerts delivered through Alertmanager to Amazon SNS.
+  NYC taxi job, priced from AWS Spot price history; early interruptions cut
+  the saving to 5.8 to 8.7%, and every resumed output was byte-identical to a
+  single pass.
+- Automated the pipeline end to end in Jenkins: lint, 117 tests, Terraform and
+  Helm checks, a Trivy gate, ECR publish and an Argo CD GitOps release, then
+  failure drills against the new release; Prometheus alerts reach email
+  through Alertmanager and Amazon SNS.
 
 ## Rules
 
@@ -74,7 +75,9 @@ Show that the December fixes work on EKS, and turn the drills into one command.
       against the live environment and archives the reports.
 
 **Done when:** all four scenarios pass on EKS from one Jenkins build and their
-reports are committed.
+reports are committed. Done on 2026-12-10 in build 53, which also built and
+released the code it drilled
+([report](../reports/ci/2026-12-10-jenkins-build-53.md)).
 
 ## Phase 2: A real workload
 
@@ -121,7 +124,10 @@ while keeping it small.
 - [x] Re-run the drill suite. Each report notes which alerts fired.
 
 **Done when:** the drills pass with the new node group, and each failure
-scenario fires its expected alert by email.
+scenario fires its expected alert by email. Partly done: the drills pass, and
+the controller-down alert was delivered by email on 2026-12-10. The drills do
+not create the conditions for the other alerts (10 minutes without progress,
+a used-up launch budget, a stale checkpoint), so those were not fired on AWS.
 
 ## Phase 4: Cost evidence and the story
 
@@ -131,7 +137,8 @@ scenario fires its expected alert by email.
       node runtime, Spot price history (`aws ec2 describe-spot-price-history`)
       and the On-Demand price. Write `reports/cost/<date>.md`.
 - [ ] Record the total cost of each AWS session from Cost Explorer, filtered by
-      the `project=cassian` tag.
+      the `project=cassian` tag. Blocked: the tag is not yet activated as a
+      cost allocation tag, and activation only applies to later usage.
 - [x] Rewrite the README to lead with the results: the drill table, the cost
       comparison, then the architecture and how to run it.
 - [x] Add a "What went wrong" section covering the December review findings
@@ -165,8 +172,14 @@ These were considered and left out to keep the project light:
 - Log shipping with Fluent Bit and SLO dashboards.
 - Multi-region deployment and a web UI.
 
-## Open decisions
+## Decisions made
 
-- **Budget:** the cap for the AWS Budget alert.
-- **Dataset:** NYC taxi trips, or another public dataset you prefer.
-- **Alert email:** the address for the SNS subscription.
+- **Budget:** $50, AWS Budget `cassian-project` with email alerts.
+- **Dataset:** NYC Yellow Taxi trips, January 2024.
+- **Alert email:** a confirmed SNS email subscription set in the runtime input.
+
+## Still open
+
+- Price a mid-job interruption: both measured interruptions came within 30 s
+  of the start.
+- Activate the `project` cost allocation tag so session costs can be recorded.
