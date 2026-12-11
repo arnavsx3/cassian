@@ -1,4 +1,4 @@
-"""Install the demo's existing monitoring stack and Argo CD on cassian-demo."""
+"""Install monitoring, Argo CD and the Node Termination Handler on cassian-demo."""
 
 import argparse
 import json
@@ -14,6 +14,7 @@ REPOSITORY_URL = "https://github.com/arnavsx3/cassian.git"
 ROOT = Path(__file__).resolve().parents[1]
 ARGOCD_VERSION = "v3.5.4"
 MONITORING_VERSION = "92.3.0"
+NODE_TERMINATION_HANDLER_VERSION = "0.27.7"
 
 
 def kubectl(*args, data=None, capture=False):
@@ -83,6 +84,19 @@ def alertmanager_values():
     }}
 
 
+def node_termination_handler():
+    """Drain Spot nodes when the instance metadata posts an interruption notice."""
+    subprocess.run([
+        "helm", "upgrade", "--install", "aws-node-termination-handler",
+        "oci://public.ecr.aws/aws-ec2/helm/aws-node-termination-handler",
+        "--version", NODE_TERMINATION_HANDLER_VERSION,
+        "--kube-context", CONTEXT, "--namespace", "kube-system",
+        "--values", str(ROOT / "deploy/node-termination-handler/values.yaml"),
+        "--wait", "--timeout", "5m",
+    ], check=True)
+    print("Node Termination Handler installed on the Spot node group.")
+
+
 def argocd():
     namespace("argocd")
     kubectl("apply", "--server-side", "-n", "argocd", "-f",
@@ -101,7 +115,7 @@ def argocd():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("phase", choices=("monitoring", "argocd", "application"))
+    parser.add_argument("phase", choices=("monitoring", "argocd", "node-termination-handler", "application"))
     parser.add_argument("--environment", type=Path, default=ROOT / ".cassian-local/environment.json")
     parser.add_argument("--repository-url", default=REPOSITORY_URL)
     args = parser.parse_args()
@@ -116,4 +130,5 @@ if __name__ == "__main__":
     if args.phase == "application":
         kubectl("apply", "-f", str(ROOT / "deploy/argocd/application.yaml"))
     else:
-        {"monitoring": monitoring, "argocd": argocd}[args.phase]()
+        {"monitoring": monitoring, "argocd": argocd,
+         "node-termination-handler": node_termination_handler}[args.phase]()

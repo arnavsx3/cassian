@@ -1,0 +1,25 @@
+# AWS Node Termination Handler in IMDS mode, on the Spot node group only.
+# When the instance metadata service posts a Spot interruption notice, the
+# handler cordons and drains the node, so the worker gets SIGTERM and stops
+# after its current chunk instead of being killed when the instance goes away.
+daemonsetNodeSelector:
+  cassian.io/capacity: spot
+daemonsetTolerations:
+  - key: cassian.io/spot
+    operator: Equal
+    value: "true"
+    effect: NoSchedule
+enableSpotInterruptionDraining: true
+enableScheduledEventDraining: true
+enableRebalanceMonitoring: false
+enableRebalanceDraining: false
+# -1 keeps each Pod's own grace period (the worker's is 120 s, longer than a chunk).
+podTerminationGracePeriod: -1
+# Record cordon and drain as Kubernetes events on the node.
+emitKubernetesEvents: true
+resources:
+  requests:
+    cpu: 10m
+    memory: 40Mi
+  limits:
+    memory: 128Mi
