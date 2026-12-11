@@ -221,6 +221,8 @@ uv run ruff check .
 - [Evidence](docs/evidence.md): every AWS session, what it showed and what was
   destroyed.
 - [Decisions](docs/decisions/README.md): architecture decision records.
+- [What went wrong](docs/what-went-wrong.md): the bugs in the first version and
+  how the project was upgraded.
 
 ## License
 
