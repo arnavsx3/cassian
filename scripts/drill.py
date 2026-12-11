@@ -10,6 +10,9 @@ Scenarios:
   spot-drain          kubectl drain of the Spot node running the worker.
   pod-kill            Force-delete the worker Pod with no grace period.
   controller-restart  Restart the controller while the job runs.
+  spot-notice         Serve a fake two-minute Spot interruption notice through
+                      amazon-ec2-metadata-mock; the Node Termination Handler
+                      must drain the node so the worker stops on SIGTERM.
 
 Run from the repository root with an AWS login and the exported environment:
   uv run python scripts/drill.py spot-drain
@@ -29,7 +32,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -38,8 +41,18 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from cassian.workloads.processor import WorkloadProcessor
 
-SCENARIOS = ("node-termination", "spot-drain", "pod-kill", "controller-restart")
-INTERRUPTING_SCENARIOS = {"node-termination", "spot-drain", "pod-kill"}
+SCENARIOS = ("node-termination", "spot-drain", "pod-kill", "controller-restart", "spot-notice")
+INTERRUPTING_SCENARIOS = {"node-termination", "spot-drain", "pod-kill", "spot-notice"}
+ALL_SCENARIOS = SCENARIOS
+WORKER_SIGTERM_REASON = "Worker received SIGTERM before Kubernetes eviction"
+
+# The spot-notice drill points the Node Termination Handler at a metadata mock.
+HANDLER_RELEASE = "aws-node-termination-handler"
+HANDLER_CHART = "oci://public.ecr.aws/aws-ec2/helm/aws-node-termination-handler"
+MOCK_NAME = "ec2-metadata-mock"
+MOCK_NAMESPACE = "kube-system"
+MOCK_IMAGE = "public.ecr.aws/aws-ec2/amazon-ec2-metadata-mock:v1.13.0"
+MOCK_PORT = 1338
 API_SERVICE = "svc/cassian-cassian-api"
 API_DEPLOYMENT = "deploy/cassian-cassian-api"
 CONTROLLER_DEPLOYMENT = "deploy/cassian-cassian-controller"
@@ -164,6 +177,10 @@ def evaluate(
         checks["resumed_from_checkpoint"] = (
             2 in by_generation and by_generation[2][0] > 1
         )
+        if scenario == "spot-notice":
+            checks["worker_stopped_on_sigterm"] = (
+                attempts[0].get("failure_reason") == WORKER_SIGTERM_REASON
+            )
     else:
         checks["no_replacement"] = len(attempts) == 1
         checks["no_recovery_counted"] = job["recovery_count"] == 0
@@ -255,8 +272,10 @@ def render_markdown(result: DrillResult, context: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def run(*args: str, capture: bool = True, check: bool = True) -> str:
-    result = subprocess.run(args, check=check, capture_output=capture, text=True)
+def run(*args: str, capture: bool = True, check: bool = True,
+        input_text: str | None = None) -> str:
+    result = subprocess.run(args, check=check, capture_output=capture, text=True,
+                            input=input_text)
     return result.stdout.strip() if capture else ""
 
 
@@ -414,10 +433,108 @@ def wait_for_release(env: Environment, digest: str) -> None:
     wait_for(rolled_out, "the release to roll out", 15 * 60, interval=15)
 
 
+def metadata_mock_manifest(trigger_at: datetime) -> dict:
+    """A Deployment and Service for amazon-ec2-metadata-mock.
+
+    The mock serves only the Spot interruption path, with a notice that appears
+    at `trigger_at`; before then the path returns 404, as on a real instance.
+    """
+    labels = {"app.kubernetes.io/name": MOCK_NAME}
+    trigger = trigger_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return {"apiVersion": "v1", "kind": "List", "items": [
+        {
+            "apiVersion": "apps/v1", "kind": "Deployment",
+            "metadata": {"name": MOCK_NAME, "namespace": MOCK_NAMESPACE, "labels": labels},
+            "spec": {
+                "replicas": 1,
+                "strategy": {"type": "Recreate"},
+                "selector": {"matchLabels": labels},
+                "template": {
+                    "metadata": {"labels": labels},
+                    "spec": {
+                        "nodeSelector": {"cassian.io/capacity": "on-demand"},
+                        "containers": [{
+                            "name": "mock",
+                            "image": MOCK_IMAGE,
+                            "args": ["spot", "--action", "terminate",
+                                     "--mock-trigger-time", trigger],
+                            "ports": [{"containerPort": MOCK_PORT}],
+                            "readinessProbe": {"tcpSocket": {"port": MOCK_PORT}},
+                            "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}},
+                        }],
+                    },
+                },
+            },
+        },
+        {
+            "apiVersion": "v1", "kind": "Service",
+            "metadata": {"name": MOCK_NAME, "namespace": MOCK_NAMESPACE, "labels": labels},
+            "spec": {"selector": labels, "ports": [{"port": MOCK_PORT, "targetPort": MOCK_PORT}]},
+        },
+    ]}
+
+
+def apply_metadata_mock(env: Environment, trigger_at: datetime) -> None:
+    run("kubectl", "--context", env.context, "apply", "-f", "-",
+        input_text=json.dumps(metadata_mock_manifest(trigger_at)))
+    env.kubectl("-n", MOCK_NAMESPACE, "rollout", "status", f"deployment/{MOCK_NAME}",
+                "--timeout=180s", capture=False, namespaced=False)
+
+
+def point_handler_at(env: Environment, metadata_url: str) -> None:
+    """Point the Node Termination Handler at `metadata_url` ("" is the real IMDS)."""
+    releases = json.loads(run("helm", "--kube-context", env.context, "-n", MOCK_NAMESPACE,
+                              "list", "-o", "json", "--filter", f"^{HANDLER_RELEASE}$"))
+    if not releases:
+        raise RuntimeError("Install the handler first: deploy/bootstrap-cluster.py "
+                           "node-termination-handler")
+    version = releases[0]["chart"].rsplit("-", 1)[-1]
+    run("helm", "upgrade", HANDLER_RELEASE, HANDLER_CHART, "--version", version,
+        "--kube-context", env.context, "-n", MOCK_NAMESPACE, "--reuse-values",
+        "--set", f"instanceMetadataURL={metadata_url}", "--wait", "--timeout", "5m")
+
+
+def prepare_spot_notice(env: Environment, notes: list[str]) -> None:
+    """Start the mock with no notice yet and point the handler at it."""
+    apply_metadata_mock(env, datetime(2099, 1, 1, tzinfo=UTC))
+    address = env.kubectl("-n", MOCK_NAMESPACE, "get", "service", MOCK_NAME, "-o",
+                          "jsonpath={.spec.clusterIP}", namespaced=False)
+    point_handler_at(env, f"http://{address}:{MOCK_PORT}")
+    notes.append(
+        f"The Node Termination Handler read instance metadata from `{MOCK_IMAGE}` "
+        "instead of the real IMDS during this drill, and was pointed back afterwards."
+    )
+
+
+def restore_spot_notice(env: Environment) -> None:
+    point_handler_at(env, "")
+    env.kubectl("uncordon", "-l", "cassian.io/capacity=spot", capture=False, namespaced=False)
+    env.kubectl("-n", MOCK_NAMESPACE, "delete", "deployment,service", MOCK_NAME,
+                "--ignore-not-found", capture=False, namespaced=False)
+
+
+def node_unschedulable(env: Environment, node: str) -> bool:
+    return env.kubectl("get", "node", node, "-o", "jsonpath={.spec.unschedulable}",
+                       namespaced=False) == "true"
+
+
 def inject(env: Environment, scenario: str, job_id: str, notes: list[str]) -> dict:
     """Cause the scenario's failure and return what is needed to clean up."""
     pod = worker_pod(env, job_id, 1)
     node = pod["spec"]["nodeName"]
+    if scenario == "spot-notice":
+        # Restart the mock with the notice due shortly, then wait for it to appear.
+        trigger_at = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=20)
+        apply_metadata_mock(env, trigger_at)
+        time.sleep(max(0.0, (trigger_at - datetime.now(UTC)).total_seconds()))
+        cordoned = wait_for(lambda: node_unschedulable(env, node) and datetime.now(UTC),
+                            "the handler to cordon the node", 180, 1)
+        notes.append(
+            f"Spot interruption notice served at {trigger_at:%H:%M:%S} UTC; the Node "
+            f"Termination Handler cordoned `{node}` "
+            f"{(cordoned - trigger_at).total_seconds():.1f} s later and drained it."
+        )
+        return {"uncordon": node, "fault_at": trigger_at}
     if scenario == "node-termination":
         instance_id = env.kubectl(
             "get", "node", node, "-o", "jsonpath={.spec.providerID}", namespaced=False,
@@ -453,44 +570,55 @@ def run_drill(args: argparse.Namespace) -> DrillResult:
     log("Waiting for a schedulable Spot node")
     wait_for(lambda: ready_spot_node(env), "a Ready Spot node", 15 * 60, interval=15)
 
-    with api_forward(env) as api:
-        submitted_at = datetime.now(UTC)
-        job = api.call("/jobs", {
-            "workload": args.workload,
-            "dataset": args.dataset,
-            "total_records": args.records,
-            "chunk_size": args.chunk_size,
-            "chunk_delay_seconds": args.chunk_delay,
-            "required_vcpus": 1,
-            "required_memory_gib": 1,
-            "execution_policy": "spot_preferred",
-            "max_spot_interruptions": 1,
-        })
-        job_id = job["job_id"]
-        log(f"Submitted {job_id}; waiting for {args.warmup_checkpoints} checkpoints on Spot")
+    spot_notice = args.scenario == "spot-notice"
+    try:
+        if spot_notice:
+            log("Pointing the Node Termination Handler at the metadata mock")
+            prepare_spot_notice(env, notes)
+        with api_forward(env) as api:
+            submitted_at = datetime.now(UTC)
+            job = api.call("/jobs", {
+                "workload": args.workload,
+                "dataset": args.dataset,
+                "total_records": args.records,
+                "chunk_size": args.chunk_size,
+                "chunk_delay_seconds": args.chunk_delay,
+                "required_vcpus": 1,
+                "required_memory_gib": 1,
+                "execution_policy": "spot_preferred",
+                "max_spot_interruptions": 1,
+            })
+            job_id = job["job_id"]
+            log(f"Submitted {job_id}; waiting for {args.warmup_checkpoints} checkpoints on Spot")
 
-        def warmed_up():
-            current = api.call(f"/jobs/{job_id}")
-            return current if current["checkpoint_count"] >= args.warmup_checkpoints else None
-
-        wait_for(warmed_up, "the first checkpoints", 20 * 60)
-        before_fault = api.call(f"/jobs/{job_id}")
-        fault_injected_at = datetime.now(UTC)
-        log(f"Injecting {args.scenario}")
-        try:
-            cleanup = inject(env, args.scenario, job_id, notes)
-            if args.scenario == "controller-restart":
-                before_fault = api.call(f"/jobs/{job_id}")
-
-            def finished():
+            def warmed_up():
                 current = api.call(f"/jobs/{job_id}")
-                done = current["status"] in {"COMPLETED", "FAILED", "ABANDONED"}
-                return current if done else None
+                return current if current["checkpoint_count"] >= args.warmup_checkpoints else None
 
-            final = wait_for(finished, "the job to finish", args.timeout_minutes * 60, 10)
-        finally:
-            if "uncordon" in cleanup:
-                env.kubectl("uncordon", cleanup["uncordon"], capture=False, namespaced=False)
+            wait_for(warmed_up, "the first checkpoints", 20 * 60)
+            before_fault = api.call(f"/jobs/{job_id}")
+            fault_injected_at = datetime.now(UTC)
+            log(f"Injecting {args.scenario}")
+            try:
+                cleanup = inject(env, args.scenario, job_id, notes)
+                fault_injected_at = cleanup.get("fault_at", fault_injected_at)
+                if args.scenario == "controller-restart":
+                    before_fault = api.call(f"/jobs/{job_id}")
+
+                def finished():
+                    current = api.call(f"/jobs/{job_id}")
+                    done = current["status"] in {"COMPLETED", "FAILED", "ABANDONED"}
+                    return current if done else None
+
+                final = wait_for(finished, "the job to finish", args.timeout_minutes * 60, 10)
+            finally:
+                if "uncordon" in cleanup:
+                    env.kubectl("uncordon", cleanup["uncordon"], capture=False, namespaced=False)
+
+    finally:
+        if spot_notice:
+            log("Pointing the Node Termination Handler back at the real IMDS")
+            restore_spot_notice(env)
 
     log("Job finished; verifying the result and reading checkpoints")
     expected = None
@@ -535,7 +663,7 @@ def run_drill(args: argparse.Namespace) -> DrillResult:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("scenario", choices=[*SCENARIOS, "all"])
+    parser.add_argument("scenario", choices=[*ALL_SCENARIOS, "all"])
     parser.add_argument("--workload", choices=["checksum", "trip_aggregation"],
                         default="checksum")
     parser.add_argument("--dataset", help="Input dataset for trip_aggregation.")
@@ -557,7 +685,7 @@ def main() -> None:
     if args.release_digest:
         wait_for_release(Environment(args.environment), args.release_digest)
 
-    scenarios = SCENARIOS if args.scenario == "all" else (args.scenario,)
+    scenarios = ALL_SCENARIOS if args.scenario == "all" else (args.scenario,)
     results = []
     for scenario in scenarios:
         args.scenario = scenario

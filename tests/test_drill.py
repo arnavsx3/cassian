@@ -156,3 +156,33 @@ def test_release_is_not_rolled_out_while_an_old_image_or_old_pod_remains() -> No
     assert not drill.release_rolled_out([deployment(new, observed=1)], DIGEST)
     assert not drill.release_rolled_out([deployment(new, replicas=2, updated=1)], DIGEST)
     assert not drill.release_rolled_out([], DIGEST)
+
+
+def test_metadata_mock_serves_only_the_spot_notice_at_the_trigger_time() -> None:
+    manifest = drill.metadata_mock_manifest(datetime(2026, 12, 12, 10, 0, 20, tzinfo=UTC))
+
+    deployment = manifest["items"][0]
+    container = deployment["spec"]["template"]["spec"]["containers"][0]
+    assert container["image"] == drill.MOCK_IMAGE
+    assert container["args"] == [
+        "spot", "--action", "terminate", "--mock-trigger-time", "2026-12-12T10:00:20Z",
+    ]
+    assert deployment["spec"]["template"]["spec"]["nodeSelector"] == {
+        "cassian.io/capacity": "on-demand",
+    }
+
+
+def test_spot_notice_passes_only_when_the_worker_stopped_on_sigterm() -> None:
+    job = interrupted_job()
+    job["attempts"][0]["failure_reason"] = drill.WORKER_SIGTERM_REASON
+    keys = [key(1, n) for n in range(1, 6)] + [key(2, n) for n in range(6, 11)]
+
+    def run(job):
+        return drill.evaluate(
+            scenario="spot-notice", job=job, fault_injected_at=FAULT,
+            submitted_at=FAULT, checkpoint_keys=keys, expected_checksum=None,
+        )
+
+    assert run(job).checks["worker_stopped_on_sigterm"]
+    job["attempts"][0]["failure_reason"] = "Pod disrupted: NodeShutdown"
+    assert not run(job).passed

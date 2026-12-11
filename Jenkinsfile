@@ -20,7 +20,7 @@ pipeline {
         booleanParam(name: 'RUN_DRILLS', defaultValue: false,
             description: 'Run failure drills against the live environment after the other stages.')
         choice(name: 'DRILL_SCENARIO',
-            choices: ['all', 'node-termination', 'spot-drain', 'pod-kill', 'controller-restart'],
+            choices: ['all', 'node-termination', 'spot-drain', 'pod-kill', 'controller-restart', 'spot-notice'],
             description: 'Drill to run when RUN_DRILLS is ticked.')
         string(name: 'DRILL_ENVIRONMENT', defaultValue: '$HOME/Projects/cassian/.cassian-local/environment.json',
             description: 'Environment file exported from Terraform for the live cluster.')
