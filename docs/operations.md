@@ -95,13 +95,20 @@ The exporter checks the account, region, cluster context, roles and bucket
 prefix, and refuses unknown fields so nothing secret can slip into the values
 file. Commit the regenerated `values-cassian-demo.yaml` if it changed.
 
-**5. Install monitoring and Argo CD** (`kube-prometheus-stack` 92.3.0 and
-Argo CD v3.5.4):
+**5. Install monitoring, Argo CD and the Node Termination Handler**
+(`kube-prometheus-stack` 92.3.0, Argo CD v3.5.4 and
+`aws-node-termination-handler` chart 0.27.7):
 
 ```bash
 python3 deploy/bootstrap-cluster.py monitoring
 python3 deploy/bootstrap-cluster.py argocd
+python3 deploy/bootstrap-cluster.py node-termination-handler
 ```
+
+The Node Termination Handler runs in IMDS mode on the Spot node group only.
+When the instance metadata posts the two-minute Spot interruption notice, it
+cordons and drains the node, so the worker gets SIGTERM and stops after its
+current chunk.
 
 The helper runs every command against the exported cluster context. It creates
 the Grafana admin Secret and an Argo CD repository Secret from your `gh` login;
@@ -218,6 +225,8 @@ writes a report to `reports/drills/<date>-<scenario>.md` and `.json`:
 | `spot-drain` | `kubectl drain` of the Spot node running the worker (uncordoned afterwards) |
 | `pod-kill` | The worker Pod is force-deleted with no grace period, so the worker gets no chance to record anything |
 | `controller-restart` | The controller Deployment is restarted while the job runs |
+| `spot-notice` | A fake two-minute Spot interruption notice is served to the Node Termination Handler by `amazon-ec2-metadata-mock`; the handler must drain the node and the worker must stop on SIGTERM |
+| `chaos` | Workers are killed at random moments, mid-chunk, until the job has been hit several times (`scripts/chaos.py`) |
 
 Each drill waits for a schedulable Spot node, opens its own port forward to the
 API, submits a `spot_preferred` job that allows one Spot interruption, waits
@@ -242,6 +251,29 @@ uv run python scripts/drill.py node-termination --workload trip_aggregation \
 For `trip_aggregation` the drill runs `scripts/verify.py` instead of the
 checksum comparison. `--chunk-delay` pauses between files so the 68-file job
 lasts long enough to interrupt.
+
+**spot-notice.** Before the job starts, the drill runs the metadata mock in
+`kube-system` with no notice due and points the handler at it
+(`instanceMetadataURL`). At the fault it restarts the mock with the notice due
+20 seconds later, and measures when the handler cordons the node. Afterwards it
+points the handler back at the real IMDS, deletes the mock and uncordons the
+node. The drill also checks that the worker, not the controller, recorded the
+interruption, which shows the SIGTERM path ran. AWS does not accept
+`aws.ec2` events through EventBridge `PutEvents`, so the mock is the closest
+test of the notice without FIS.
+
+**chaos.** One checksum job of 100,000,000 records in 5,000,000-record chunks
+runs with no pause between chunks, so the worker is almost always inside a
+chunk. Each time a worker is running, the drill waits a random 3 to 15 seconds
+and kills it: a Spot worker by terminating its instance or force-deleting its
+Pod, an On-Demand worker only by force-deleting its Pod, because those nodes
+also run the API, the controller and monitoring. The job allows two Spot
+interruptions, so later generations run on On-Demand. The report lists each
+kill with the work in flight and the replacement time, and the random seed:
+
+```bash
+uv run python scripts/drill.py chaos --faults 3 --seed 7
+```
 
 AWS FIS was the first choice for sending a real Spot interruption, but this
 account has no FIS subscription, so `node-termination` terminates the instance
