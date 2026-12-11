@@ -138,7 +138,7 @@ and Alertmanager published it to SNS with no failures
 
 - AWS FIS needs a subscription the account does not have, so the Spot
   interruption drill terminates the instance directly
-  ([ADR 0007](decisions/0007-instance-termination-instead-of-fis.md)).
+  ([ADR 0005](decisions/0005-failure-drills.md)).
 - Jenkins build 41 failed the Trivy gate on new Debian, certifi and oauthlib
   advisories; the images now apply security updates at build time.
 - Alertmanager did not start because the chart's default routes referred to a

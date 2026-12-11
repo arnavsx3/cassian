@@ -276,10 +276,9 @@ kill with the work in flight and the replacement time, and the random seed:
 uv run python scripts/drill.py chaos --faults 3 --seed 7
 ```
 
-AWS FIS was the first choice for sending a real Spot interruption, but this
-account has no FIS subscription, so `node-termination` terminates the instance
-directly with the operator's credentials
-([ADR 0007](decisions/0007-instance-termination-instead-of-fis.md)).
+This account has no AWS FIS subscription, so `node-termination` terminates the
+instance directly with the operator's credentials, and `spot-notice` uses the
+metadata mock for the notice ([ADR 0005](decisions/0005-failure-drills.md)).
 
 To run drills from Jenkins, use **Build with Parameters**, tick `RUN_DRILLS`
 and choose `DRILL_SCENARIO`. Untick `RELEASE_ENABLED` to drill the release

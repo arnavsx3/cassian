@@ -165,7 +165,7 @@ failure, an Alertmanager route error and a dropped port forward; the
   that the real Node Termination Handler drains the node and the worker stops
   on SIGTERM ([report](reports/drills/2026-12-11-1030-spot-notice.md)). AWS
   FIS needs a subscription this account does not have, so the notice is not
-  delivered by AWS ([ADR 0007](docs/decisions/0007-instance-termination-instead-of-fis.md)).
+  delivered by AWS ([ADR 0005](docs/decisions/0005-failure-drills.md)).
 - **One job at a time.** No drill ran several jobs at once.
 - **A laptop Jenkins.** The pipeline runs on a local Jenkins agent that uses
   the operator's AWS login.
