@@ -1,0 +1,51 @@
+{
+  "generated_at": "2026-12-11T07:48:55.988800+00:00",
+  "region": "us-east-1",
+  "instance_type": "m7i-flex.large",
+  "on_demand_rate": 0.09576,
+  "on_demand_job": {
+    "job_id": "JOB-6DCE92AA",
+    "status": "COMPLETED",
+    "execution_policy": "on_demand_only",
+    "spot_interruptions": 0,
+    "attempts": [
+      {
+        "generation": 1,
+        "placement": "on_demand",
+        "status": "succeeded",
+        "hours": 0.06122,
+        "hourly_rate": 0.09576,
+        "cost": 0.005863
+      }
+    ],
+    "hours": 0.06122,
+    "cost": 0.005863
+  },
+  "spot_job": {
+    "job_id": "JOB-8A63E58B",
+    "status": "COMPLETED",
+    "execution_policy": "spot_preferred",
+    "spot_interruptions": 1,
+    "attempts": [
+      {
+        "generation": 1,
+        "placement": "spot",
+        "status": "interrupted",
+        "hours": 0.00547,
+        "hourly_rate": 0.03518,
+        "cost": 0.000192
+      },
+      {
+        "generation": 2,
+        "placement": "on_demand",
+        "status": "succeeded",
+        "hours": 0.0557,
+        "hourly_rate": 0.09576,
+        "cost": 0.005333
+      }
+    ],
+    "hours": 0.06117,
+    "cost": 0.005525
+  },
+  "saving_percent": 5.8
+}
