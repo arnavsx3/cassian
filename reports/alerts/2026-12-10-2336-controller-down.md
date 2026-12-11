@@ -1,8 +1,7 @@
 # Alert test: CassianControllerDown, email delivery
 
 Run on 2026-12-10 against `arn:aws:eks:us-east-1:161012475209:cluster/cassian-demo`,
-release `8ed381a` (Jenkins release commit `0c93ca8`). This repeats the
-[first alert test](2026-12-10-controller-down.md) with the SNS email
+release `8ed381a` (Jenkins release commit `0c93ca8`), with the SNS email
 subscription confirmed (`PendingConfirmation` `false`).
 
 | Step | Time (UTC) | Result |
