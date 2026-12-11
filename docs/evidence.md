@@ -4,6 +4,65 @@ What has been tested on real AWS, when, and what it showed. Every environment
 below was destroyed after testing. Tests that use fakes are not evidence for
 this page.
 
+## 2026-12-10 to 11: Drills from Jenkins, email alert, second cost run
+
+Session from 23:04 to 00:59 UTC. The runtime was rebuilt from Terraform
+(32 resources), then monitoring, Argo CD and the Application were installed and
+Argo CD synced release `0c93ca8`.
+
+**Full pipeline.** Jenkins build `cassian/main/53` ran every stage on commit
+`c081991`: lint, 117 tests, Terraform validation with 8 mocked plan tests, Helm
+validation, image build, a Trivy gate with no findings, ECR publish and the
+release commit `1a2cd1e`. The drill stage then waited until Argo CD had rolled
+out the new API digest and ran the suite against it
+([build report](../reports/ci/2026-12-10-jenkins-build-53.md)). Build 54
+recognised the release commit and skipped CI.
+
+| Build | Report | Failure | Detected | Replacement running | Chunks repeated / missing | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| 52 | [node-termination](../reports/drills/2026-12-10-2344-node-termination.md) | Spot instance terminated, no warning | 24.4 s | 27.9 s | 0 / 0 | PASS |
+| 52 | [spot-drain](../reports/drills/2026-12-10-2346-spot-drain.md) | Spot node drained | 33.6 s | 35.2 s | 0 / 0 | PASS |
+| 52 | [pod-kill](../reports/drills/2026-12-10-2348-pod-kill.md) | Worker Pod force-deleted | 11.9 s | 13.5 s | 0 / 0 | PASS |
+| 52 | [controller-restart](../reports/drills/2026-12-10-2350-controller-restart.md) | Controller restarted | n/a | n/a | 0 / 0 | PASS, no replacement |
+| 53 | [node-termination](../reports/drills/2026-12-10-2359-node-termination.md) | Spot instance terminated, no warning | 36.4 s | 38.5 s | 0 / 0 | PASS |
+| 53 | [spot-drain](../reports/drills/2026-12-11-0002-spot-drain.md) | Spot node drained | 15.2 s | 16.9 s | 0 / 0 | PASS |
+| 53 | [pod-kill](../reports/drills/2026-12-11-0004-pod-kill.md) | Worker Pod force-deleted | 29.8 s | 32.6 s | 0 / 0 | PASS |
+| 53 | [controller-restart](../reports/drills/2026-12-11-0006-controller-restart.md) | Controller restarted | n/a | n/a | 0 / 0 | PASS, no replacement |
+| shell | [node-termination, taxi data](../reports/drills/2026-12-11-0038-node-termination.md) | Spot instance terminated, no warning | 35.8 s | 37.8 s | 0 / 0 | PASS, output matches a single pass |
+
+Build 52 ran only the drill stage, because the head of `main` was a Jenkins
+release commit. The checksum drills used 50,000,000 records in 100,000-record
+chunks; every final checksum was `31973925`, matching a local computation.
+
+**Cost.** The taxi drill's job, `JOB-8A63E58B`, lost Spot after 19.7 s of
+Spot runtime and cost $0.00553 against $0.00586 On-Demand only, a 5.8% saving
+([report](../reports/cost/2026-12-11-0748.md)).
+
+**Alerts.** With the SNS subscription confirmed, `CassianControllerDown` fired
+at 23:41:43 and SNS reported one email notification delivered and none failed
+([report](../reports/alerts/2026-12-10-2336-controller-down.md)).
+
+**Problems found during the session.**
+
+- The first runtime apply failed with `EntityAlreadyExists` for
+  `CassianApiRole`. The role's creation time matched the other roles from the
+  same apply, so the create succeeded in AWS but never reached the state. It
+  was imported with an `import` block, the apply finished, and a fresh plan
+  showed no changes.
+- The Jenkins drill stage was skipped whenever the head of `main` was a
+  Jenkins release commit; requested drills now always run (`8ed381a`).
+- In a build that also releases, the drills could start before Argo CD had
+  deployed the new images; they now wait for the new digest (`c081991`).
+
+**Limits.** Both interrupted taxi runs lost Spot within 30 s, so a mid-job
+interruption has not been priced. Cost Explorer cannot report the session's
+cost because the `project` tag is not activated as a cost allocation tag.
+
+**Teardown.** The runtime root was destroyed at the end of the session
+(32 resources). A check afterwards found no EKS cluster, EC2 instances, Elastic
+IPs, NAT gateways, load balancers, EBS volumes or Cassian VPC in `us-east-1`.
+The foundation and the state bucket were kept.
+
 ## 2026-12-10: Drill suite, taxi workload, cost and alerts
 
 The environment was rebuilt from Terraform (bootstrap 5, foundation 8 and
