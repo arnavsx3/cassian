@@ -33,10 +33,12 @@ client-side validation and Helm OpenAPI downloads to time out; cluster applies
 use `kubectl apply --server-side` and Helm uses
 `--disable-openapi-validation --wait=legacy`. The metadata mock's Spot-only
 mode crashed the Node Termination Handler, so the drill uses the mock's full
-metadata mode and points the real handler at it. The mock's scheduled-event
-and Auto Scaling lifecycle responses could initiate draining independently of
-the injected Spot notice; the drill accounts for those responses while testing
-the notice path. The first chaos job had finished in 16 seconds before its
+metadata mode and points the real handler at it. In full mode the mock
+also serves a scheduled maintenance event and an Auto Scaling `Terminated`
+lifecycle state, and the handler drained the node on those before the Spot
+notice arrived. The drill now turns off the handler's scheduled-event draining
+while it reads from the mock, and the handler's settings turn off Auto Scaling
+lifecycle draining, which managed node groups do not need. The first chaos job had finished in 16 seconds before its
 first kill, so the job defaults were increased and late faults are dropped;
 the updated shell and Jenkins runs passed.
 
