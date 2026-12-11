@@ -15,6 +15,7 @@ On-Demand capacity.
 | Worker | One Kubernetes Job per attempt | Processes chunks, writes a checkpoint after each one, heartbeats, and stops cleanly on SIGTERM |
 | DynamoDB | `cassian-jobs` table | The authoritative job record: status, active generation, attempt history, counters, latest checkpoint key |
 | S3 | Checkpoint bucket | Immutable checkpoint objects, one per generation and sequence |
+| Node Termination Handler | DaemonSet on the Spot node group, IMDS mode | Watches instance metadata for the two-minute Spot notice and drains the node, so the worker gets SIGTERM |
 
 The API and controller share one image, which includes the Kubernetes client.
 The worker image does not; workers only talk to DynamoDB and S3.
@@ -111,6 +112,11 @@ Kubernetes Job and Pods of each active attempt.
 | The Pod is running but has not heartbeated for 90 s | Replace the attempt and delete the old Job |
 | The Pod has not started running 600 s after launch | Replace the attempt and delete the old Job; a Spot job moves to On-Demand |
 | The job has no attempt 90 s after it was created | Launch its first worker |
+
+A Spot reclaim normally reaches the worker as SIGTERM: the AWS Node
+Termination Handler sees the two-minute notice in the instance metadata and
+drains the node, and the worker records the interruption after its current
+chunk. When there is no notice, the controller detects the loss from the Pod.
 
 A Pod counts as **disrupted** when it has a `DisruptionTarget` condition, a Pod
 reason such as `Evicted` or `NodeShutdown`, the worker's exit code 143, or when
