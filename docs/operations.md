@@ -248,9 +248,15 @@ account has no FIS subscription, so `node-termination` terminates the instance
 directly with the operator's credentials
 ([ADR 0007](decisions/0007-instance-termination-instead-of-fis.md)).
 
-To run drills from Jenkins, use **Build with Parameters**, untick
-`RELEASE_ENABLED`, tick `RUN_DRILLS`, and choose `DRILL_SCENARIO`. The build
-archives the reports; commit them to `reports/drills/` to keep them.
+To run drills from Jenkins, use **Build with Parameters**, tick `RUN_DRILLS`
+and choose `DRILL_SCENARIO`. Untick `RELEASE_ENABLED` to drill the release
+that is already deployed. With it ticked, the build releases first and the
+drills wait, up to 15 minutes, until Argo CD has rolled out the new API digest
+(`--release-digest`). The drill stage runs even when the head of `main` is a
+Jenkins release commit, which skips the other stages. The build archives the
+reports; copy them from the agent workspace
+(`.cassian-local/agent/workspace/cassian_main/reports/drills/`) into
+`reports/drills/` and commit them to keep them.
 
 ## Cost comparison
 
