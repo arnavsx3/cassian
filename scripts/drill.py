@@ -13,6 +13,7 @@ Scenarios:
   spot-notice         Serve a fake two-minute Spot interruption notice through
                       amazon-ec2-metadata-mock; the Node Termination Handler
                       must drain the node so the worker stops on SIGTERM.
+  chaos               Kill workers at random moments (see scripts/chaos.py).
 
 Run from the repository root with an AWS login and the exported environment:
   uv run python scripts/drill.py spot-drain
@@ -43,7 +44,7 @@ from cassian.workloads.processor import WorkloadProcessor
 
 SCENARIOS = ("node-termination", "spot-drain", "pod-kill", "controller-restart", "spot-notice")
 INTERRUPTING_SCENARIOS = {"node-termination", "spot-drain", "pod-kill", "spot-notice"}
-ALL_SCENARIOS = SCENARIOS
+ALL_SCENARIOS = (*SCENARIOS, "chaos")
 WORKER_SIGTERM_REASON = "Worker received SIGTERM before Kubernetes eviction"
 
 # The spot-notice drill points the Node Termination Handler at a metadata mock.
@@ -681,6 +682,9 @@ def main() -> None:
     parser.add_argument("--release-digest",
                         help="API image digest to wait for before the first drill, "
                              "so the drills run against a release that was just published.")
+    import chaos
+
+    chaos.add_arguments(parser)
     args = parser.parse_args()
     if args.release_digest:
         wait_for_release(Environment(args.environment), args.release_digest)
@@ -689,7 +693,7 @@ def main() -> None:
     results = []
     for scenario in scenarios:
         args.scenario = scenario
-        results.append(run_drill(args))
+        results.append(chaos.run_chaos(args) if scenario == "chaos" else run_drill(args))
     sys.exit(0 if all(result.passed for result in results) else 1)
 
 
