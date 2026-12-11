@@ -5,6 +5,7 @@
 ![Terraform](https://img.shields.io/badge/Terraform-1.16-844FBA?logo=terraform&logoColor=white)
 ![Jenkins](https://img.shields.io/badge/Jenkins-CI-D24939?logo=jenkins&logoColor=white)
 ![Argo CD](https://img.shields.io/badge/Argo%20CD-GitOps-EF7B4D?logo=argo&logoColor=white)
+![Prometheus](https://img.shields.io/badge/Prometheus-alerts-E6522C?logo=prometheus&logoColor=white)
 
 Cassian runs long batch jobs on cheap EC2 Spot capacity without losing work.
 
@@ -13,31 +14,89 @@ time. Cassian saves each job's progress to S3 after every chunk of work. When a
 Spot node disappears, it relaunches the job from its last checkpoint, and after
 a set number of interruptions it moves the job to On-Demand capacity.
 
+Everything below was measured on Amazon EKS, on infrastructure built by
+Terraform and released through Jenkins and Argo CD. Every number links to the
+committed report that produced it.
+
+- **No lost work.** All 14 failure drills passed, including three full runs
+  of the four-scenario suite, two of them from Jenkins. After a Spot instance
+  was terminated with no warning, a replacement was running on On-Demand in
+  26.3 to 38.5 s, with no chunk lost or repeated.
+- **63% cheaper** worker compute than On-Demand on a 3-million-trip NYC taxi
+  job when Spot was not interrupted.
+- **Alerts reach a human.** A controller outage fired `CassianControllerDown`,
+  and Alertmanager delivered it by email through Amazon SNS.
+
+![Grafana recovery dashboard after the drill session](docs/images/results/grafana-recovery.png)
+
 ## Results
 
-Measured on EKS on 2026-12-10, on an environment built by Terraform and
-released through Jenkins and Argo CD. Each row links to its report.
+### Failure drills
 
-| Failure injected mid-job | Replacement running after | Work lost or repeated | Result |
+Jenkins build [`cassian/main/53`](reports/ci/2026-12-10-jenkins-build-53.md)
+built, scanned and released commit `c081991`, waited for Argo CD to roll out
+the release, then ran the drill suite against it:
+
+| Failure injected mid-job | Replacement running after | Chunks lost or repeated | Result |
 | --- | --- | --- | --- |
-| [Spot instance terminated with no warning](reports/drills/2026-12-10-2202-node-termination.md) | 26.3 s, on On-Demand | 0 chunks | Checksum matches |
-| [Same, on the NYC taxi workload](reports/drills/2026-12-10-2223-node-termination.md) (2.96 million trips) | 27.3 s, on On-Demand | 0 files | Output byte-identical to a single pass |
-| [Spot node drained](reports/drills/2026-12-10-2208-spot-drain.md) | 26.7 s, on On-Demand | 0 chunks | Checksum matches |
-| [Worker Pod force-killed](reports/drills/2026-12-10-2211-pod-kill.md) | 20.4 s, on On-Demand | 0 chunks | Checksum matches |
-| [Controller restarted](reports/drills/2026-12-10-2214-controller-restart.md) | No replacement needed | 0 chunks | Job untouched, no false recovery |
+| [Spot instance terminated with no warning](reports/drills/2026-12-10-2359-node-termination.md) | 38.5 s, on On-Demand | 0 | Checksum matches |
+| [Spot node drained](reports/drills/2026-12-11-0002-spot-drain.md) | 16.9 s, on On-Demand | 0 | Checksum matches |
+| [Worker Pod force-killed](reports/drills/2026-12-11-0004-pod-kill.md) | 32.6 s, on On-Demand | 0 | Checksum matches |
+| [Controller restarted](reports/drills/2026-12-11-0006-controller-restart.md) | No replacement needed | 0 | Job untouched, no false recovery |
 
-Cost, priced from measured runtime, the AWS Price List and Spot price history
-(`m7i-flex.large`: $0.0958/h On-Demand, about $0.036/h Spot):
+On the real workload, 68 files holding 2,964,624 January 2024 taxi trips, two
+node-termination drills recovered in
+[27.3 s](reports/drills/2026-12-10-2223-node-termination.md) and
+[37.8 s](reports/drills/2026-12-11-0038-node-termination.md), and both outputs
+were byte-identical to a single uninterrupted pass. The other two suite runs
+are listed in the [evidence log](docs/evidence.md).
+
+### Cost
+
+Priced from measured runtime, the AWS Price List and Spot price history
+(`m7i-flex.large`: $0.0958/h On-Demand, $0.035 to $0.036/h Spot), worker nodes only:
 
 | Run of the 68-file taxi job | Worker cost | Saving |
 | --- | --- | --- |
 | On-Demand only | $0.00586 | baseline |
 | [Spot, not interrupted](reports/cost/2026-12-10-2234.md) | $0.00217 | **63%** |
-| [Spot, interrupted 22 s in and finished on On-Demand](reports/cost/2026-12-10-2233.md) | $0.00536 | 8.7% |
+| [Spot lost after 29 s, finished on On-Demand](reports/cost/2026-12-10-2233.md) | $0.00536 | 8.7% |
+| [Spot lost after 20 s, finished on On-Demand](reports/cost/2026-12-11-0748.md) | $0.00553 | 5.8% |
 
-The saving depends on when Spot is lost: an early interruption sends most of
-the work to On-Demand. The [alert test](reports/alerts/2026-12-10-controller-down.md)
-showed a controller outage firing `CassianControllerDown` and reaching SNS.
+The saving depends on when Spot is lost. Both interruptions came early, so
+most of the job ran on On-Demand; the earlier one saved less. A job
+interrupted later keeps more of its Spot time.
+
+### Alerting
+
+With the controller scaled to zero, `CassianControllerDown` fired after its
+5-minute window. Alertmanager published it to SNS through its IRSA role, and
+SNS reported the email delivered with no failures
+([report](reports/alerts/2026-12-10-2336-controller-down.md)).
+
+## Delivery pipeline
+
+```mermaid
+flowchart LR
+    Commit[Commit on main] --> CI[Jenkins: lint, 117 tests,<br>Terraform and Helm checks]
+    CI --> Build[Build images]
+    Build --> Scan[Trivy gate]
+    Scan --> ECR[Push to ECR]
+    ECR --> Release[Commit chart + digests<br>to deploy/release/]
+    Release --> Argo[Argo CD syncs EKS]
+    Argo --> Drills[Jenkins runs the drills<br>against the new release]
+```
+
+Jenkins never touches the cluster. It commits the tested chart and the image
+digests to `deploy/release/`, and Argo CD deploys them. A release commit is
+recognised and skipped, so a release never triggers another release.
+
+<p align="center">
+  <img src="docs/images/results/jenkins-build-53.png" alt="Jenkins build 53 succeeded" width="49%">
+  <img src="docs/images/results/argocd-application.png" alt="Argo CD application synced and healthy" width="49%">
+</p>
+
+![Grafana reliability dashboard](docs/images/results/grafana-reliability.png)
 
 ## How it works
 
@@ -54,13 +113,11 @@ flowchart TB
         Spot -->|checkpoint| S3[(S3 checkpoints)]
         OnDemand -->|resume| S3
         Prometheus[Prometheus] -->|scrape| API
+        Prometheus --> Alertmanager[Alertmanager]
         Grafana[Grafana] --> Prometheus
     end
+    Alertmanager --> SNS[Amazon SNS email]
     Terraform[Terraform] --> EKS
-    Jenkins[Jenkins] -->|scanned images| ECR[Amazon ECR]
-    Jenkins -->|chart + digests| Git[main: deploy/release]
-    Git --> Argo[Argo CD]
-    Argo --> EKS
 ```
 
 1. The API stores the job in DynamoDB and starts generation 1 as a Kubernetes
@@ -92,43 +149,22 @@ paths were broken:
 | A Pod waiting for a node counted as running | Capacity shortages caused a replacement every 90 s | Only a `Running` Pod is running; pending attempts time out after 10 minutes and move to On-Demand |
 | Two controller replicas with no leader election | Both could recover the same attempt | One controller, `Recreate` rollouts |
 
-All of these have tests. The [failure drills](docs/operations.md#failure-drills)
-check them on a real cluster.
+All of these have tests, and the drills above check them on a real cluster.
+Running the drills also found problems of its own, such as a Trivy gate
+failure, an Alertmanager route error and a dropped port forward; the
+[evidence log](docs/evidence.md) lists them.
 
-## Recovery, step by step
+## Limits
 
-Screenshots from the first drain test, on 2026-10-10.
-
-**One Spot node and two On-Demand nodes**, labelled by capacity type.
-
-![EKS nodes labelled by capacity](docs/images/demo/01-cluster-capacity.png)
-
-**Generation 1 runs on Spot** and has written 1,561 checkpoints.
-
-<p align="center">
-  <img src="docs/images/demo/02-spot-job-before-drain.png" alt="First-generation Kubernetes Job running on Spot" width="49%">
-  <img src="docs/images/demo/03-spot-worker-before-drain.png" alt="First-generation worker Pod running on the Spot node" width="49%">
-</p>
-
-![Checkpointed job status before the drain](docs/images/demo/04-checkpoint-before-drain.png)
-
-**The Spot node is drained.**
-
-![Controlled drain of the Spot node](docs/images/demo/05-drain-spot-node.png)
-
-**Generation 2 starts on On-Demand** and resumes from the last checkpoint.
-
-<p align="center">
-  <img src="docs/images/demo/06-fallback-job.png" alt="Failed Spot generation followed by running On-Demand generation" width="49%">
-  <img src="docs/images/demo/07-fallback-worker.png" alt="Fallback worker running on an On-Demand node" width="49%">
-</p>
-
-![Combined recovery API output](docs/images/demo/08-recovery-api-output.png)
-
-**Grafana shows the interruption and the recovery.**
-
-![Cassian reliability dashboard](docs/images/demo/10-grafana-reliability.png)
-![Cassian recovery dashboard](docs/images/demo/11-grafana-recovery.png)
+- **No real Spot interruption notice.** AWS FIS needs a subscription this
+  account does not have, so the drills terminate the instance directly
+  ([ADR 0007](docs/decisions/0007-instance-termination-instead-of-fis.md)).
+  That is the harsher case, because the worker gets no warning.
+- **One job at a time.** No drill ran several jobs at once.
+- **A laptop Jenkins.** The pipeline runs on a local Jenkins agent that uses
+  the operator's AWS login.
+- **A single instance type.** The free tier allows only `m7i-flex.large`, so
+  the Spot node group cannot spread across instance types.
 
 ## Stack
 
@@ -141,22 +177,32 @@ Screenshots from the first drain test, on 2026-10-10.
 | CI | Jenkins, Ruff, pytest, Trivy, Amazon ECR |
 | CD | Argo CD syncing a Helm chart from `deploy/release/` |
 | Identity | EKS IRSA, one role per component |
-| Monitoring | Prometheus and Grafana |
+| Monitoring | Prometheus, Alertmanager, Grafana, Amazon SNS |
 
 ## Repository
 
 ```text
 src/cassian/       API, controller, worker and their AWS and Kubernetes adapters
 tests/             Behaviour tests with fake AWS and Kubernetes clients
-charts/cassian/    Helm chart and Grafana dashboards
+charts/cassian/    Helm chart, alert rules and Grafana dashboards
 infra/terraform/   Bootstrap, foundation and runtime roots
 ci/                Release promotion and checks used by the Jenkinsfile
 deploy/            Environment export, cluster bootstrap, Jenkins and Argo CD setup
 deploy/release/    Chart and image digests published by Jenkins for Argo CD
+scripts/           Failure drills, cost report, dataset loader and output check
+reports/           Drill, cost, alert and CI reports from AWS sessions
 docs/              Architecture, operations, evidence and decisions
 ```
 
-## Tests
+## Run it
+
+The [operations guide](docs/operations.md) covers building the environment
+with Terraform, releasing with Jenkins and Argo CD, running the drills and
+tearing everything down. Destroy the runtime after each session, because EKS
+and EC2 bill while they exist.
+
+Tests need no AWS account; they replace DynamoDB, S3 and Kubernetes with fakes,
+and the credentials are deliberately fake:
 
 ```bash
 uv sync --all-groups
@@ -165,18 +211,42 @@ AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test AWS_SESSION_TOKEN=test \
 uv run ruff check .
 ```
 
-The tests replace DynamoDB, S3 and Kubernetes with fakes and never call AWS;
-the credentials are deliberately fake.
-
 ## Documentation
 
 - [Architecture](docs/architecture.md): components, job lifecycle, recovery
   rules, metrics and security.
 - [Operations](docs/operations.md): build, release, drill and tear down.
-- [Evidence](docs/evidence.md): what has been tested on AWS and what it showed.
+- [Runbooks](docs/runbooks.md): what to do when each alert fires.
+- [Evidence](docs/evidence.md): every AWS session, what it showed and what was
+  destroyed.
 - [Decisions](docs/decisions/README.md): architecture decision records.
-- [Revamp plan](docs/cassian-revamp.md): the work that proves the remaining
-  claims.
+- [Revamp plan](docs/cassian-revamp.md): the work that produced these results.
+
+<details>
+<summary>The first recovery demonstration, October 2026</summary>
+
+Screenshots from the first drain test, on a manually built cluster. One Spot
+node and two On-Demand nodes; generation 1 ran on Spot and had written 1,561
+checkpoints when the Spot node was drained, and generation 2 resumed on
+On-Demand from the last checkpoint.
+
+![EKS nodes labelled by capacity](docs/images/demo/01-cluster-capacity.png)
+
+<p align="center">
+  <img src="docs/images/demo/02-spot-job-before-drain.png" alt="First-generation Kubernetes Job running on Spot" width="49%">
+  <img src="docs/images/demo/03-spot-worker-before-drain.png" alt="First-generation worker Pod running on the Spot node" width="49%">
+</p>
+
+![Controlled drain of the Spot node](docs/images/demo/05-drain-spot-node.png)
+
+<p align="center">
+  <img src="docs/images/demo/06-fallback-job.png" alt="Failed Spot generation followed by running On-Demand generation" width="49%">
+  <img src="docs/images/demo/07-fallback-worker.png" alt="Fallback worker running on an On-Demand node" width="49%">
+</p>
+
+![Combined recovery API output](docs/images/demo/08-recovery-api-output.png)
+
+</details>
 
 ## License
 
