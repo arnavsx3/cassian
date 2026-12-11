@@ -226,7 +226,6 @@ uv run ruff check .
 - [Evidence](docs/evidence.md): every AWS session, what it showed and what was
   destroyed.
 - [Decisions](docs/decisions/README.md): architecture decision records.
-- [Revamp plan](docs/cassian-revamp.md): the work that produced these results.
 
 <details>
 <summary>The first recovery demonstration, October 2026</summary>
