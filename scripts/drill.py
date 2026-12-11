@@ -437,8 +437,10 @@ def wait_for_release(env: Environment, digest: str) -> None:
 def metadata_mock_manifest(trigger_at: datetime) -> dict:
     """A Deployment and Service for amazon-ec2-metadata-mock.
 
-    The mock serves only the Spot interruption path, with a notice that appears
-    at `trigger_at`; before then the path returns 404, as on a real instance.
+    The mock serves every metadata path the handler reads, and the Spot
+    interruption notice from `trigger_at`; before then that path returns 404,
+    as on a real instance. It also serves a scheduled event and an Auto Scaling
+    "Terminated" state, so the drill turns off the handler's draining for those.
     """
     labels = {"app.kubernetes.io/name": MOCK_NAME}
     trigger = trigger_at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -457,8 +459,7 @@ def metadata_mock_manifest(trigger_at: datetime) -> dict:
                         "containers": [{
                             "name": "mock",
                             "image": MOCK_IMAGE,
-                            "args": ["spot", "--action", "terminate",
-                                     "--mock-trigger-time", trigger],
+                            "args": ["--mock-trigger-time", trigger],
                             "ports": [{"containerPort": MOCK_PORT}],
                             "readinessProbe": {"tcpSocket": {"port": MOCK_PORT}},
                             "resources": {"requests": {"cpu": "10m", "memory": "32Mi"}},
@@ -476,14 +477,21 @@ def metadata_mock_manifest(trigger_at: datetime) -> dict:
 
 
 def apply_metadata_mock(env: Environment, trigger_at: datetime) -> None:
-    run("kubectl", "--context", env.context, "apply", "-f", "-",
+    # Server-side apply: client-side validation downloads the cluster's whole
+    # OpenAPI document, which timed out on a slow link.
+    run("kubectl", "--context", env.context, "apply", "--server-side",
+        "--field-manager=cassian-drill", "-f", "-",
         input_text=json.dumps(metadata_mock_manifest(trigger_at)))
     env.kubectl("-n", MOCK_NAMESPACE, "rollout", "status", f"deployment/{MOCK_NAME}",
                 "--timeout=180s", capture=False, namespaced=False)
 
 
 def point_handler_at(env: Environment, metadata_url: str) -> None:
-    """Point the Node Termination Handler at `metadata_url` ("" is the real IMDS)."""
+    """Point the Node Termination Handler at `metadata_url` ("" is the real IMDS).
+
+    Scheduled-event draining is off while the handler reads the mock, whose
+    scheduled event would otherwise drain the node before the Spot notice.
+    """
     releases = json.loads(run("helm", "--kube-context", env.context, "-n", MOCK_NAMESPACE,
                               "list", "-o", "json", "--filter", f"^{HANDLER_RELEASE}$"))
     if not releases:
@@ -492,7 +500,9 @@ def point_handler_at(env: Environment, metadata_url: str) -> None:
     version = releases[0]["chart"].rsplit("-", 1)[-1]
     run("helm", "upgrade", HANDLER_RELEASE, HANDLER_CHART, "--version", version,
         "--kube-context", env.context, "-n", MOCK_NAMESPACE, "--reuse-values",
-        "--set", f"instanceMetadataURL={metadata_url}", "--wait", "--timeout", "5m")
+        "--set", f"instanceMetadataURL={metadata_url}",
+        "--set", f"enableScheduledEventDraining={'false' if metadata_url else 'true'}",
+        "--wait", "--timeout", "5m")
 
 
 def prepare_spot_notice(env: Environment, notes: list[str]) -> None:

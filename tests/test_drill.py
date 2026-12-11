@@ -165,7 +165,7 @@ def test_metadata_mock_serves_only_the_spot_notice_at_the_trigger_time() -> None
     container = deployment["spec"]["template"]["spec"]["containers"][0]
     assert container["image"] == drill.MOCK_IMAGE
     assert container["args"] == [
-        "spot", "--action", "terminate", "--mock-trigger-time", "2026-12-12T10:00:20Z",
+        "--mock-trigger-time", "2026-12-12T10:00:20Z",
     ]
     assert deployment["spec"]["template"]["spec"]["nodeSelector"] == {
         "cassian.io/capacity": "on-demand",

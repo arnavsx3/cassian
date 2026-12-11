@@ -11,6 +11,9 @@ daemonsetTolerations:
     effect: NoSchedule
 enableSpotInterruptionDraining: true
 enableScheduledEventDraining: true
+# Managed node groups drain nodes themselves on scale-in, and these Auto Scaling
+# groups have no lifecycle hook for the handler, so it ignores that signal.
+enableASGLifecycleDraining: false
 enableRebalanceMonitoring: false
 enableRebalanceDraining: false
 # -1 keeps each Pod's own grace period (the worker's is 120 s, longer than a chunk).
