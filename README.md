@@ -18,12 +18,14 @@ Everything below was measured on Amazon EKS, on infrastructure built by
 Terraform and released through Jenkins and Argo CD. Every number links to the
 committed report that produced it.
 
-- **No lost work.** All 14 failure drills passed, including three full runs
-  of the four-scenario suite, two of them from Jenkins. After a Spot instance
-  was terminated with no warning, a replacement was running on On-Demand in
-  26.3 to 38.5 s, with no chunk lost or repeated.
+- **No lost work.** The latest [Jenkins run](reports/ci/2026-12-11-jenkins-build-70.md)
+  passed all six failure scenarios, including the handler-driven notice test
+  and a chaos job with three mid-chunk kills. Its replacement workers came up
+  in [14.5 to 33.7 s](reports/ci/2026-12-11-jenkins-build-70.md), with no
+  missing or repeated chunks. Earlier Spot termination runs also passed
+  ([evidence](docs/evidence.md)).
 - **63% cheaper** worker compute than On-Demand on a 3-million-trip NYC taxi
-  job when Spot was not interrupted.
+  job when Spot was not interrupted ([report](reports/cost/2026-12-10-2234.md)).
 - **Alerts reach a human.** A controller outage fired `CassianControllerDown`,
   and Alertmanager delivered it by email through Amazon SNS.
 
@@ -33,9 +35,10 @@ committed report that produced it.
 
 ### Failure drills
 
-Jenkins build [`cassian/main/53`](reports/ci/2026-12-10-jenkins-build-53.md)
-built, scanned and released commit `c081991`, waited for Argo CD to roll out
-the release, then ran the drill suite against it:
+Jenkins build [`cassian/main/70`](reports/ci/2026-12-11-jenkins-build-70.md)
+built, scanned and released the code, waited for Argo CD to roll out the
+release, then passed all six failure scenarios. The earlier four-scenario run
+is recorded in [build 53](reports/ci/2026-12-10-jenkins-build-53.md).
 
 | Failure injected mid-job | Replacement running after | Chunks lost or repeated | Result |
 | --- | --- | --- | --- |
@@ -43,6 +46,8 @@ the release, then ran the drill suite against it:
 | [Spot node drained](reports/drills/2026-12-11-0002-spot-drain.md) | 16.9 s, on On-Demand | 0 | Checksum matches |
 | [Worker Pod force-killed](reports/drills/2026-12-11-0004-pod-kill.md) | 32.6 s, on On-Demand | 0 | Checksum matches |
 | [Controller restarted](reports/drills/2026-12-11-0006-controller-restart.md) | No replacement needed | 0 | Job untouched, no false recovery |
+| [Notice delivered through the handler's metadata mock](reports/drills/2026-12-11-1030-spot-notice.md) | 33.7 s, on On-Demand | 0 | Handler drained the node; worker stopped on SIGTERM |
+| [Three random mid-chunk worker kills](reports/drills/2026-12-11-1033-chaos.md) | 14.5 s, 22.5 s, 19.6 s | 0 | All kills recovered; checksum matches |
 
 On the real workload, 68 files holding 2,964,624 January 2024 taxi trips, two
 node-termination drills recovered in
@@ -78,7 +83,7 @@ SNS reported the email delivered with no failures
 
 ```mermaid
 flowchart LR
-    Commit[Commit on main] --> CI[Jenkins: lint, 117 tests,<br>Terraform and Helm checks]
+    Commit[Commit on main] --> CI[Jenkins: lint, tests,<br>Terraform and Helm checks]
     CI --> Build[Build images]
     Build --> Scan[Trivy gate]
     Scan --> ECR[Push to ECR]
@@ -92,7 +97,7 @@ digests to `deploy/release/`, and Argo CD deploys them. A release commit is
 recognised and skipped, so a release never triggers another release.
 
 <p align="center">
-  <img src="docs/images/results/jenkins-build-53.png" alt="Jenkins build 53 succeeded" width="49%">
+  <img src="docs/images/results/jenkins-build-70.png" alt="Jenkins build 70 stages succeeded" width="49%">
   <img src="docs/images/results/argocd-application.png" alt="Argo CD application synced and healthy" width="49%">
 </p>
 
@@ -156,10 +161,12 @@ failure, an Alertmanager route error and a dropped port forward; the
 
 ## Limits
 
-- **No real Spot interruption notice.** AWS FIS needs a subscription this
-  account does not have, so the drills terminate the instance directly
-  ([ADR 0007](docs/decisions/0007-instance-termination-instead-of-fis.md)).
-  That is the harsher case, because the worker gets no warning.
+- **No real Spot interruption notice.** The `spot-notice` drill serves a
+  simulated two-minute notice through `amazon-ec2-metadata-mock`, then checks
+  that the real Node Termination Handler drains the node and the worker stops
+  on SIGTERM ([report](reports/drills/2026-12-11-1030-spot-notice.md)). AWS
+  FIS needs a subscription this account does not have, so the notice is not
+  delivered by AWS ([ADR 0007](docs/decisions/0007-instance-termination-instead-of-fis.md)).
 - **One job at a time.** No drill ran several jobs at once.
 - **A laptop Jenkins.** The pipeline runs on a local Jenkins agent that uses
   the operator's AWS login.

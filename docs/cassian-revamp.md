@@ -28,18 +28,18 @@ before a drill measures it.
 ### Measured bullets (2026-12-11)
 
 - Built a self-healing batch platform on Amazon EKS that runs jobs on EC2 Spot
-  and resumes them from S3 checkpoints; in 14 failure drills, including Spot
-  instances terminated without warning, every interrupted job finished on
-  On-Demand with zero lost or repeated work, verified by checksum, with a replacement running
-  in 13.5 to 38.5 s.
+  and resumes them from S3 checkpoints. The latest [six-scenario Jenkins run](../reports/ci/2026-12-11-jenkins-build-70.md)
+  passed with no missing or repeated chunks; its interrupted workers were
+  replaced in 14.5 to 33.7 s. Earlier Spot termination runs also passed
+  ([evidence](evidence.md)).
 - Measured a 63% worker compute saving against On-Demand on a 3-million-trip
   NYC taxi job, priced from AWS Spot price history; early interruptions cut
   the saving to 5.8 to 8.7%, and every resumed output was byte-identical to a
   single pass.
-- Automated the pipeline end to end in Jenkins: lint, 117 tests, Terraform and
+- Automated the pipeline end to end in Jenkins: lint, 124 tests, Terraform and
   Helm checks, a Trivy gate, ECR publish and an Argo CD GitOps release, then
-  failure drills against the new release; Prometheus alerts reach email
-  through Alertmanager and Amazon SNS.
+  [all six failure drills against the new release](../reports/ci/2026-12-11-jenkins-build-70.md);
+  Prometheus alerts reach email through Alertmanager and Amazon SNS.
 
 ## Rules
 
@@ -66,6 +66,8 @@ Show that the December fixes work on EKS, and turn the drills into one command.
     (AWS FIS needs a subscription this account does not have; see ADR 0007).
   - `pod-kill`: force-delete the worker Pod with no grace period.
   - `controller-restart`: restart the controller mid-job.
+  - `spot-notice`: serve a simulated notice through the metadata mock and check the Node Termination Handler's drain and worker SIGTERM.
+  - `chaos`: kill running workers at random moments, then verify every checkpoint and the final checksum.
 - [x] Each report records: time to detect the failure, time until the
       replacement is running, chunks processed twice, whether the result
       matched the expected checksum, and Spot and On-Demand runtime.
@@ -74,10 +76,10 @@ Show that the December fixes work on EKS, and turn the drills into one command.
 - [x] Add a `RUN_DRILLS` parameter to the Jenkins pipeline that runs the suite
       against the live environment and archives the reports.
 
-**Done when:** all four scenarios pass on EKS from one Jenkins build and their
-reports are committed. Done on 2026-12-10 in build 53, which also built and
-released the code it drilled
-([report](../reports/ci/2026-12-10-jenkins-build-53.md)).
+**Done when:** all scenarios pass on EKS from one Jenkins build and their
+reports are committed. The original four-scenario suite passed in build 53;
+the expanded six-scenario suite passed in build 70, which built and released
+the code it drilled ([report](../reports/ci/2026-12-11-jenkins-build-70.md)).
 
 ## Phase 2: A real workload
 
