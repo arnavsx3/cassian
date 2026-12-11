@@ -57,7 +57,10 @@ def monitoring():
         "--namespace", "monitoring", "--values",
         str(ROOT / "deploy/monitoring/kube-prometheus-stack-demo.yaml"),
         "--values", "-",
-        "--wait", "--timeout", "10m",
+        # Helm 4's default "watcher" wait reported the chart's CRDs as not ready
+        # even once Established, and on a slow link to the API server the 6 MB
+        # OpenAPI download timed out. The chart is pinned, so skip both.
+        "--wait=legacy", "--disable-openapi-validation", "--timeout", "15m",
     ], input=json.dumps(alertmanager_values()), text=True, check=True)
 
 
