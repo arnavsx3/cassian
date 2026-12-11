@@ -4,6 +4,47 @@ What has been tested on real AWS, when, and what it showed. Every environment
 below was destroyed after testing. Tests that use fakes are not evidence for
 this page.
 
+## 2026-12-11: expanded Jenkins drills and teardown
+
+Session from 08:26 to 11:02 UTC. The runtime was already up at the start of
+this session. Jenkins build [`cassian/main/70`](../reports/ci/2026-12-11-jenkins-build-70.md)
+ran with `RELEASE_ENABLED=true`, `RUN_DRILLS=true` and `DRILL_SCENARIO=all`.
+It built and released source commit `5dd81a2` (on top of code commit
+`522db47`), waited for Argo CD to deploy the image, then passed every drill.
+Lint, all 124 tests, Terraform and Helm validation, image scans and publication
+also passed. The six drill reports are linked from the CI report.
+
+**Shell drills.** Before Jenkins, the updated chaos drill passed with seed `8`:
+400,000,000 records in 20,000,000-record chunks, three mid-chunk kills, no
+missing or repeated chunks and a matching checksum
+([report](../reports/drills/2026-12-11-1006-chaos.md)). The one-off
+`spot-notice` drill also passed, including the handler drain and worker SIGTERM
+check ([report](../reports/drills/2026-12-11-1013-spot-notice.md)).
+
+**Build indexing.** Jenkins branch indexing had already started build 69 on
+code commit `522db47` before it could be canceled. It completed successfully,
+released the commit and skipped drills because `RUN_DRILLS` was false. Build
+70 was the requested parameterized run. A later default indexing build 74
+started after the documentation push and was aborted during Terraform
+validation, before release.
+
+**Problems found and fixes.** The slow EKS API link caused Kubernetes
+client-side validation and Helm OpenAPI downloads to time out; cluster applies
+use `kubectl apply --server-side` and Helm uses
+`--disable-openapi-validation --wait=legacy`. The metadata mock's Spot-only
+mode crashed the Node Termination Handler, so the drill uses the mock's full
+metadata mode and points the real handler at it. The mock's scheduled-event
+and Auto Scaling lifecycle responses could initiate draining independently of
+the injected Spot notice; the drill accounts for those responses while testing
+the notice path. The first chaos job had finished in 16 seconds before its
+first kill, so the job defaults were increased and late faults are dropped;
+the updated shell and Jenkins runs passed.
+
+**Teardown.** Terraform destroyed all 32 runtime resources. At 11:02 UTC, the
+audit found no EKS clusters, non-terminated EC2 instances, Elastic IPs, NAT
+gateways, ELBv2 or classic load balancers, EBS volumes or VPCs tagged
+`project=cassian`. The foundation and Terraform state bucket remain.
+
 ## 2026-12-10 to 11: Drills from Jenkins, email alert, second cost run
 
 Session from 23:04 to 00:59 UTC. The runtime was rebuilt from Terraform
