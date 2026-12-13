@@ -163,8 +163,9 @@ recognised and skipped, so a release never triggers another release.
 - **One job at a time.** No drill ran several jobs at once.
 - **A laptop Jenkins.** The pipeline runs on a local Jenkins agent that uses
   the operator's AWS login.
-- **A single instance type.** The free tier allows only `m7i-flex.large`, so
-  the Spot node group cannot spread across instance types.
+- **A single instance type.** Every node is `m7i-flex.large`, one of the
+  free-tier instance types, so the Spot node group cannot spread across
+  instance types.
 
 ## Stack
 
