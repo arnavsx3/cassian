@@ -202,7 +202,8 @@ and that Prometheus shows the Cassian API target as up.
 ## Load the trip dataset
 
 The `trip_aggregation` workload reads NYC Yellow Taxi trips from S3. Load one
-month (about 3 million rows, 60 files of 50,000 rows) into the data bucket:
+month (about 3 million rows, 68 files of up to 50,000 rows) into the data
+bucket:
 
 ```bash
 uv run --with pyarrow python scripts/prepare_dataset.py --months 2024-01
